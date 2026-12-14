@@ -7,6 +7,8 @@ import urllib.error
 SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
 DISCORD_API = "https://discord.com/api/v10"
 
+ROLE_ID = "1198422975054102649"
+
 
 def get_shop():
     request = urllib.request.Request(
@@ -55,9 +57,13 @@ def publish_shop():
 
     message = {
         "content": (
+            f"||<@&{ROLE_ID}>||\n"
             "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨\n"
             f"[Data from itemshop.gg]({attribution})"
         ),
+        "allowed_mentions": {
+            "roles": [ROLE_ID]
+        },
         "embeds": embeds
     }
 
@@ -78,6 +84,7 @@ def publish_shop():
         print("Магазин успешно опубликован!")
         print("Дата:", date)
         print("Изображений:", len(embeds))
+        print("Упоминание роли добавлено.")
 
 
 if __name__ == "__main__":
