@@ -41,10 +41,7 @@ def publish_shop():
     for index, image_url in enumerate(images[:10]):
         embed = {
             "color": 0x7855FF,
-            "image": {"url": image_url},
-            "footer": {
-                "text": "Fortnite Shop • itemshop.gg"
-            }
+            "image": {"url": image_url}
         }
 
         if index == 0:
