@@ -55,17 +55,16 @@ def publish_shop():
 
         embeds.append(embed)
 
-    message = {
-        "content": (
-            f"||<@&{ROLE_ID}>||\n"
-            "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨\n"
-            f"[Data from itemshop.gg]({attribution})"
-        ),
-        "allowed_mentions": {
-            "roles": [ROLE_ID]
-        },
-        "embeds": embeds
-    }
+   message = {
+    "content": (
+        f"||<@&{ROLE_ID}>||\n"
+        "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+    ),
+    "allowed_mentions": {
+        "roles": [ROLE_ID]
+    },
+    "embeds": embeds
+}
 
     body = json.dumps(message).encode("utf-8")
 
