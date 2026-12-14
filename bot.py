@@ -7,13 +7,15 @@ import urllib.error
 SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
 DISCORD_API = "https://discord.com/api/v10"
 
+
 def get_shop():
     request = urllib.request.Request(
         SHOP_URL,
         headers={"User-Agent": "FortniteShopDiscordBot/1.0"}
     )
-    with urllib.request.urlopen(request, timeout=40) as response:
+    with urllib.request.urlopen(request, timeout=60) as response:
         return json.loads(response.read().decode("utf-8"))
+
 
 def publish_shop():
     token = os.environ["DISCORD_TOKEN"]
@@ -23,13 +25,16 @@ def publish_shop():
     data = result["data"]
     meta = result.get("meta", {})
 
-    images = data.get("images", [])
+    images = data.get("images") or []
     if not images:
         raise RuntimeError("Изображения магазина пока недоступны.")
 
-    attribution = meta.get("attribution", {}).get(
-        "url", "https://itemshop.gg"
-    )
+    attribution = meta.get(
+        "attribution", {}
+    ).get("url", "https://itemshop.gg")
+
+    date = data.get("shopDate", "Неизвестно")
+    count = data.get("itemCount", "Неизвестно")
 
     embeds = []
 
@@ -37,27 +42,25 @@ def publish_shop():
         embed = {
             "color": 0x7855FF,
             "image": {"url": image_url},
-            "author": {
-                "name": "FORTNITE ITEM SHOP",
-                "url": attribution
-            },
             "footer": {
-                "text": "Данные предоставлены itemshop.gg"
+                "text": "Fortnite Shop • itemshop.gg"
             }
         }
 
         if index == 0:
-            embed["title"] = "🛒 Магазин Fortnite"
+            embed["title"] = "🛒 МАГАЗИН FORTNITE"
             embed["description"] = (
-                f"📅 Магазин от: {data.get('shopDate', 'Неизвестно')}\n"
-                f"🎁 Всего предметов: {data.get('itemCount', 0)}\n"
-                "🔄 Актуальная ротация магазина"
+                f"📅 Дата магазина: **{date}**\n"
+                f"🎁 Всего предметов: **{count}**"
             )
 
         embeds.append(embed)
 
     message = {
-        "content": "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨",
+        "content": (
+            "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨\n"
+            f"[Data from itemshop.gg]({attribution})"
+        ),
         "embeds": embeds
     }
 
@@ -74,9 +77,11 @@ def publish_shop():
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=40) as response:
+    with urllib.request.urlopen(request, timeout=60) as response:
         print("Магазин успешно опубликован!")
-        print(response.read().decode("utf-8"))
+        print("Дата:", date)
+        print("Изображений:", len(embeds))
+
 
 if __name__ == "__main__":
     publish_shop()
