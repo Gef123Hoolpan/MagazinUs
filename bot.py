@@ -2,7 +2,6 @@
 import json
 import os
 import urllib.request
-import urllib.error
 
 SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
 DISCORD_API = "https://discord.com/api/v10"
@@ -31,10 +30,6 @@ def publish_shop():
     if not images:
         raise RuntimeError("Изображения магазина пока недоступны.")
 
-    attribution = meta.get(
-        "attribution", {}
-    ).get("url", "https://itemshop.gg")
-
     date = data.get("shopDate", "Неизвестно")
     count = data.get("itemCount", "Неизвестно")
 
@@ -55,16 +50,16 @@ def publish_shop():
 
         embeds.append(embed)
 
-   message = {
-    "content": (
-        f"||<@&{ROLE_ID}>||\n"
-        "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
-    ),
-    "allowed_mentions": {
-        "roles": [ROLE_ID]
-    },
-    "embeds": embeds
-}
+    message = {
+        "content": (
+            f"||<@&{ROLE_ID}>||\n"
+            "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+        ),
+        "allowed_mentions": {
+            "roles": [ROLE_ID]
+        },
+        "embeds": embeds
+    }
 
     body = json.dumps(message).encode("utf-8")
 
