@@ -1,9 +1,12 @@
 
 import json
 import os
+import re
 import time
 import urllib.request
 import urllib.error
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
 DISCORD_API = "https://discord.com/api/v10"
@@ -14,7 +17,8 @@ ADMIN_CHANNEL_ID = "1203829021054599258"
 CHECK_INTERVAL = 300
 MONITOR_DURATION = 3600
 
-FOOTER_MARKER = "🛒 #1"
+MOSCOW_TZ = ZoneInfo("Europe/Moscow")
+FOOTER_PATTERN = re.compile(r"🛒 #(\d+)")
 OLD_MARKER = "||FORTNITE_SHOP_BOT:"
 
 
@@ -77,7 +81,7 @@ def get_shop():
     return date, count, images[:10]
 
 
-def build_embeds(date, count, images):
+def build_embeds(date, count, images, number):
     embeds = []
 
     for index, image_url in enumerate(images):
@@ -92,34 +96,80 @@ def build_embeds(date, count, images):
                 f"📅 Дата магазина: **{date}**\n"
                 f"🎁 Всего предметов: **{count}**"
             )
-            embed["footer"] = {"text": FOOTER_MARKER}
+            embed["footer"] = {"text": f"🛒 #{number}"}
 
         embeds.append(embed)
 
     return embeds
 
 
-def find_existing_message(token, channel_id):
+def get_message_date(message):
+    timestamp = message.get("timestamp")
+
+    if not timestamp:
+        return None
+
+    try:
+        created = datetime.fromisoformat(
+            timestamp.replace("Z", "+00:00")
+        )
+        return created.astimezone(MOSCOW_TZ).date()
+    except (ValueError, TypeError):
+        return None
+
+
+def get_message_number(message):
+    for embed in message.get("embeds", []):
+        footer = embed.get("footer") or {}
+        match = FOOTER_PATTERN.fullmatch(footer.get("text", ""))
+
+        if match:
+            return int(match.group(1))
+
+    return None
+
+
+def find_daily_message(token, channel_id):
+    bot_user = discord_request(token, "/users/@me")
+    bot_id = bot_user["id"]
+
     messages = discord_request(
         token,
         f"/channels/{channel_id}/messages?limit=100"
     )
 
+    today = datetime.now(MOSCOW_TZ).date()
+    daily_message = None
+    highest_number = 0
+
     for message in messages or []:
-        content = message.get("content", "")
+        if message.get("author", {}).get("id") != bot_id:
+            continue
 
-        # Поддержка старого технического маркера
-        if OLD_MARKER in content:
-            return message
+        number = get_message_number(message)
 
-        # Поиск новой публикации по Footer
-        for embed in message.get("embeds", []):
-            footer = embed.get("footer") or {}
+        if number is not None:
+            highest_number = max(highest_number, number)
 
-            if footer.get("text") == FOOTER_MARKER:
-                return message
+        is_legacy_message = OLD_MARKER in message.get("content", "")
+        is_numbered_message = number is not None
 
-    return None
+        if not (is_legacy_message or is_numbered_message):
+            continue
+
+        if get_message_date(message) == today:
+            daily_message = message
+            break
+
+    if daily_message:
+        number = get_message_number(daily_message)
+
+        if number is None:
+            number = highest_number + 1
+
+        return daily_message, number
+
+    return None, highest_number + 1
 
 
 def shop_matches(message, date, count, images):
@@ -157,47 +207,46 @@ def notify_admin(token, text):
 
 
 def update_shop(token, channel_id, date, count, images):
-    existing = find_existing_message(token, channel_id)
-    embeds = build_embeds(date, count, images)
+    existing, number = find_daily_message(token, channel_id)
+    embeds = build_embeds(date, count, images, number)
 
     if existing:
-        content = existing.get("content", "")
-        is_old_format = OLD_MARKER in content
+        if shop_matches(existing, date, count, images):
+            footer_ok = get_message_number(existing) == number
+            old_format = OLD_MARKER in existing.get("content", "")
 
-        footer_found = any(
-            (embed.get("footer") or {}).get("text") == FOOTER_MARKER
-            for embed in existing.get("embeds", [])
-        )
+            if footer_ok and not old_format:
+                print(f"Магазин не изменился. Публикация #{number} уже актуальна.")
+                return
 
-        unchanged = shop_matches(existing, date, count, images)
+            new_content = "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
 
-        if unchanged and footer_found and not is_old_format:
-            print("Магазин не изменился. Публикация не требуется.")
-            return
-
-        if unchanged:
-            # Перенос старой публикации на новый формат
-            new_content = (
-                f"||<@&{ROLE_ID}>||\n"
-                "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+            discord_request(
+                token,
+                f"/channels/{channel_id}/messages/{existing['id']}",
+                method="PATCH",
+                payload={
+                    "content": new_content,
+                    "embeds": embeds,
+                    "allowed_mentions": {"parse": []}
+                }
             )
-            print("Старая публикация переведена на новый формат.")
-        else:
-            new_content = "🔄 **МАГАЗИН ОБНОВЛЁН**"
-            print("Обнаружены изменения магазина.")
+
+            print(f"Публикация переведена на новый формат: #{number}")
+            return
 
         discord_request(
             token,
             f"/channels/{channel_id}/messages/{existing['id']}",
             method="PATCH",
             payload={
-                "content": new_content,
+                "content": "🔄 **МАГАЗИН ОБНОВЛЁН**",
                 "embeds": embeds,
                 "allowed_mentions": {"parse": []}
             }
         )
 
-        print("Существующее сообщение обновлено!")
+        print(f"Публикация #{number} обновлена!")
 
     else:
         content = (
@@ -216,9 +265,9 @@ def update_shop(token, channel_id, date, count, images):
             }
         )
 
-        print("Первая публикация #1 создана!")
+        print(f"Создана новая публикация #{number}!")
 
-    print("Дата:", date)
+    print("Дата магазина:", date)
     print("Изображений:", len(images))
 
 
