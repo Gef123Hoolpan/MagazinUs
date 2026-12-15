@@ -1,0 +1,21 @@
+name: Проверка Discord Forum
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Получить файлы
+        uses: actions/checkout@v4
+
+      - name: Проверить доступ к форуму
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          DISCORD_FORUM_ID: ${{ secrets.DISCORD_FORUM_ID }}
+        run: python forum_test.py
