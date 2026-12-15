@@ -1,36 +1,45 @@
 
-name: Магазин Fortnite
+name: Fortnite Shop
 
-'on':
-  schedule:
-    - cron: "30 23 * * *"
+on:
   workflow_dispatch:
+  # Расписание включим после тестирования:
+  # schedule:
+  #   - cron: "10 0 * * *"
+  #   - cron: "15 0 * * *"
 
 permissions:
   contents: write
 
 concurrency:
-  group: fortnite-shop-bot
+  group: game-news-bot-state
   cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
 
     steps:
-      - name: Получить файлы проекта
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          persist-credentials: true
 
-      - name: Установить Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Мониторинг магазина Fortnite
-        env:
-          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
-          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
-        run: python bot.py
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Publish Fortnite shop
+        run: python bot.py shop
+
+      - name: Save bot state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Fortnite shop state"
+            git push
+          fi
