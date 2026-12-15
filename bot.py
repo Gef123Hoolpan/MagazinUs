@@ -162,6 +162,8 @@ def build_embeds(date, count, images, number):
                 f"📅 Дата магазина: **{date}**\n"
                 f"🎁 Всего предметов: **{count}**"
             )
+
+        if index == len(images) - 1:
             embed["footer"] = {"text": f"🛒 #{number}"}
 
         embeds.append(embed)
@@ -217,18 +219,24 @@ def find_today_message(token, channel_id):
         if number is not None:
             highest_number = max(highest_number, number)
 
-        is_legacy = OLD_MARKER in message.get("content", "")
+        is_legacy = (
+            OLD_MARKER in message.get("content", "")
+            or any(
+                (embed.get("footer") or {}).get("text") == "·"
+                for embed in message.get("embeds", [])
+            )
+        )
+
         if number is None and not is_legacy:
             continue
 
         if get_message_date(message) == today:
             today_message = message
-            break
 
     return today_message, highest_number
 
 
-def shop_matches(message, date, count, images):
+def shop_matches(message, date, count, images, number):
     embeds = message.get("embeds", [])
 
     if len(embeds) != len(images) or not embeds:
@@ -247,7 +255,19 @@ def shop_matches(message, date, count, images):
         for embed in embeds
     ]
 
-    return old_images == images
+    if old_images != images:
+        return False
+
+    expected_footer = f"🛒 #{number}"
+
+    if (embeds[-1].get("footer") or {}).get("text") != expected_footer:
+        return False
+
+    for embed in embeds[:-1]:
+        if embed.get("footer"):
+            return False
+
+    return True
 
 
 def notify_admin(token, text):
@@ -265,20 +285,26 @@ def notify_admin(token, text):
 def get_daily_publication(token, channel_id, state):
     today = today_string()
 
-    # Если сегодняшняя публикация уже сохранена в памяти,
-    # сначала пытаемся получить её напрямую по ID.
     if state["last_date"] == today and state["message_id"]:
         try:
             message = discord_request(
                 token,
                 f"/channels/{channel_id}/messages/{state['message_id']}"
             )
-            return message, state["last_number"]
+
+            bot_user = discord_request(token, "/users/@me")
+
+            if (
+                message.get("author", {}).get("id") == bot_user["id"]
+                and get_message_date(message) == today
+            ):
+                return message, state["last_number"]
+
+            print("Сохранённый ID не соответствует сегодняшней публикации.")
+
         except Exception as error:
             print("Не удалось найти сохранённое сообщение:", error)
 
-    # Восстановление по истории Discord, если память отсутствует
-    # или сохранённое сообщение больше недоступно.
     today_message, highest_number = find_today_message(
         token, channel_id
     )
@@ -302,7 +328,6 @@ def get_daily_publication(token, channel_id, state):
 
         return today_message, number
 
-    # Новая дата — новая публикация и новый номер.
     number = state["last_number"] + 1
 
     return None, number
@@ -317,36 +342,25 @@ def update_shop(token, channel_id, state, date, count, images):
     today = today_string()
 
     if existing:
-        if shop_matches(existing, date, count, images):
-            footer_ok = get_message_number(existing) == number
-            old_format = OLD_MARKER in existing.get("content", "")
-
-            if footer_ok and not old_format:
-                print(f"Магазин не изменился. Публикация #{number} актуальна.")
-                return
-
-            new_content = "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
-
-            discord_request(
-                token,
-                f"/channels/{channel_id}/messages/{existing['id']}",
-                method="PATCH",
-                payload={
-                    "content": new_content,
-                    "embeds": embeds,
-                    "allowed_mentions": {"parse": []}
-                }
-            )
-
-            print(f"Публикация #{number} переведена на новый формат.")
+        if shop_matches(existing, date, count, images, number):
+            print(f"Магазин не изменился. Публикация #{number} актуальна.")
             return
+
+        old_format = OLD_MARKER in existing.get("content", "")
+
+        if old_format:
+            new_content = "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+        elif get_message_number(existing) == number:
+            new_content = existing.get("content", "")
+        else:
+            new_content = "🔄 **МАГАЗИН ОБНОВЛЁН**"
 
         discord_request(
             token,
             f"/channels/{channel_id}/messages/{existing['id']}",
             method="PATCH",
             payload={
-                "content": "🔄 **МАГАЗИН ОБНОВЛЁН**",
+                "content": new_content,
                 "embeds": embeds,
                 "allowed_mentions": {"parse": []}
             }
@@ -355,7 +369,6 @@ def update_shop(token, channel_id, state, date, count, images):
         print(f"Публикация #{number} обновлена!")
         return
 
-    # Создание новой публикации для нового цикла.
     content = (
         f"||<@&{ROLE_ID}>||\n"
         "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
@@ -372,7 +385,6 @@ def update_shop(token, channel_id, state, date, count, images):
         }
     )
 
-    # Сначала сохраняем ID созданного сообщения и номер.
     state["last_number"] = number
     state["last_date"] = today
     state["message_id"] = created["id"]
