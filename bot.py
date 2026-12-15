@@ -2,7 +2,6 @@
 import json
 import os
 import time
-import hashlib
 import urllib.request
 import urllib.error
 
@@ -15,7 +14,8 @@ ADMIN_CHANNEL_ID = "1203829021054599258"
 CHECK_INTERVAL = 300
 MONITOR_DURATION = 3600
 
-MARKER = "FORTNITE_SHOP_BOT"
+FOOTER_MARKER = "🛒 #1"
+OLD_MARKER = "||FORTNITE_SHOP_BOT:"
 
 
 def discord_request(token, endpoint, method="GET", payload=None):
@@ -74,21 +74,7 @@ def get_shop():
     if date is None or count is None:
         raise RuntimeError("API вернул неполные данные магазина.")
 
-    fingerprint_data = {
-        "date": date,
-        "count": count,
-        "images": images
-    }
-
-    fingerprint = hashlib.sha256(
-        json.dumps(
-            fingerprint_data,
-            sort_keys=True,
-            ensure_ascii=False
-        ).encode("utf-8")
-    ).hexdigest()
-
-    return date, count, images[:10], fingerprint
+    return date, count, images[:10]
 
 
 def build_embeds(date, count, images):
@@ -106,6 +92,7 @@ def build_embeds(date, count, images):
                 f"📅 Дата магазина: **{date}**\n"
                 f"🎁 Всего предметов: **{count}**"
             )
+            embed["footer"] = {"text": FOOTER_MARKER}
 
         embeds.append(embed)
 
@@ -120,10 +107,41 @@ def find_existing_message(token, channel_id):
 
     for message in messages or []:
         content = message.get("content", "")
-        if f"||{MARKER}:" in content:
+
+        # Поддержка старого технического маркера
+        if OLD_MARKER in content:
             return message
 
+        # Поиск новой публикации по Footer
+        for embed in message.get("embeds", []):
+            footer = embed.get("footer") or {}
+
+            if footer.get("text") == FOOTER_MARKER:
+                return message
+
     return None
+
+
+def shop_matches(message, date, count, images):
+    embeds = message.get("embeds", [])
+
+    if len(embeds) != len(images) or not embeds:
+        return False
+
+    expected_description = (
+        f"📅 Дата магазина: **{date}**\n"
+        f"🎁 Всего предметов: **{count}**"
+    )
+
+    if embeds[0].get("description") != expected_description:
+        return False
+
+    old_images = [
+        (embed.get("image") or {}).get("url")
+        for embed in embeds
+    ]
+
+    return old_images == images
 
 
 def notify_admin(token, text):
@@ -138,38 +156,52 @@ def notify_admin(token, text):
         print("Не удалось отправить сообщение в админ-канал:", error)
 
 
-def update_shop(token, channel_id, date, count, images, fingerprint):
+def update_shop(token, channel_id, date, count, images):
     existing = find_existing_message(token, channel_id)
-
-    marker = f"||{MARKER}:{fingerprint}||"
+    embeds = build_embeds(date, count, images)
 
     if existing:
-        if marker in existing.get("content", ""):
+        content = existing.get("content", "")
+        is_old_format = OLD_MARKER in content
+
+        footer_found = any(
+            (embed.get("footer") or {}).get("text") == FOOTER_MARKER
+            for embed in existing.get("embeds", [])
+        )
+
+        unchanged = shop_matches(existing, date, count, images)
+
+        if unchanged and footer_found and not is_old_format:
             print("Магазин не изменился. Публикация не требуется.")
             return
 
-        content = (
-            f"{marker}\n"
-            "🔄 **МАГАЗИН ОБНОВЛЁН**"
-        )
+        if unchanged:
+            # Перенос старой публикации на новый формат
+            new_content = (
+                f"||<@&{ROLE_ID}>||\n"
+                "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+            )
+            print("Старая публикация переведена на новый формат.")
+        else:
+            new_content = "🔄 **МАГАЗИН ОБНОВЛЁН**"
+            print("Обнаружены изменения магазина.")
 
         discord_request(
             token,
             f"/channels/{channel_id}/messages/{existing['id']}",
             method="PATCH",
             payload={
-                "content": content,
-                "embeds": build_embeds(date, count, images),
+                "content": new_content,
+                "embeds": embeds,
                 "allowed_mentions": {"parse": []}
             }
         )
 
-        print("Существующее сообщение магазина обновлено!")
+        print("Существующее сообщение обновлено!")
 
     else:
         content = (
             f"||<@&{ROLE_ID}>||\n"
-            f"{marker}\n"
             "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
         )
 
@@ -179,12 +211,12 @@ def update_shop(token, channel_id, date, count, images, fingerprint):
             method="POST",
             payload={
                 "content": content,
-                "allowed_mentions": {"roles": [ROLE_ID]},
-                "embeds": build_embeds(date, count, images)
+                "embeds": embeds,
+                "allowed_mentions": {"roles": [ROLE_ID]}
             }
         )
 
-        print("Первое сообщение магазина опубликовано!")
+        print("Первая публикация #1 создана!")
 
     print("Дата:", date)
     print("Изображений:", len(images))
@@ -202,15 +234,14 @@ def main():
 
     while time.monotonic() < deadline:
         try:
-            date, count, images, fingerprint = get_shop()
+            date, count, images = get_shop()
 
             update_shop(
                 token,
                 channel_id,
                 date,
                 count,
-                images,
-                fingerprint
+                images
             )
 
             if error_active:
