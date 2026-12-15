@@ -1,3 +1,4 @@
+
 import os
 import re
 import json
@@ -16,14 +17,11 @@ from bs4 import BeautifulSoup
 
 DISCORD_API = "https://discord.com/api/v10"
 TOKEN = os.environ["DISCORD_TOKEN"]
-FORUM_ID = os.environ.get(
-    "DISCORD_FORUM_ID",
-    "1582450534122659972"
-)
-MYMEMORY_EMAIL = os.environ.get(
-    "MYMEMORY_EMAIL",
-    ""
-).strip()
+FORUM_ID = os.environ.get("DISCORD_FORUM_ID", "1582450534122659972")
+MYMEMORY_EMAIL = os.environ.get("MYMEMORY_EMAIL", "").strip()
+
+FORTNITE_ROLE_ID = "1198422975054102649"
+FORTNITE_SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
 
 STATE_FILE = "state.json"
 TZ = ZoneInfo("Europe/Moscow")
@@ -32,10 +30,6 @@ USER_AGENT = "GameNewsBot/1.0 (GitHub Actions)"
 TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
 MAX_POSTS_PER_RUN = 30
-
-FORTNITE_ROLE_ID = "1198422975054102649"
-FORTNITE_SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
-
 
 GAME_TAGS = {
     "fortnite": "1582492568292167711",
@@ -53,7 +47,6 @@ TYPE_TAGS = {
     "shop": "1582497494204682260",
     "rumor": "1582497520813080586",
 }
-
 
 # Official news sources.
 SOURCES = [
@@ -115,7 +108,6 @@ SOURCES = [
     },
 ]
 
-
 # Community sources are used only for clearly labelled rumours.
 RUMOUR_SOURCES = [
     {
@@ -129,22 +121,12 @@ RUMOUR_SOURCES = [
 ]
 
 
-def request(
-    url,
-    method="GET",
-    payload=None,
-    discord_auth=False,
-    timeout=25
-):
+def request(url, method="GET", payload=None, discord_auth=False, timeout=25):
     headers = {"User-Agent": USER_AGENT}
     data = None
 
     if payload is not None:
-        data = json.dumps(
-            payload,
-            ensure_ascii=False
-        ).encode("utf-8")
-
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
 
     if discord_auth:
@@ -158,19 +140,14 @@ def request(
     )
 
     try:
-        with urllib.request.urlopen(
-            req,
-            timeout=timeout
-        ) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             return response.status, response.read()
 
     except urllib.error.HTTPError as error:
         return error.code, error.read()
 
     except Exception as error:
-        print(
-            f"Request failed: {url}: {error}"
-        )
+        print(f"Request failed: {url}: {error}")
         return 0, b""
 
 
@@ -188,43 +165,22 @@ def discord(method, path, payload=None):
             f"HTTP {status}: {raw[:400]!r}"
         )
 
-    return (
-        json.loads(raw.decode("utf-8"))
-        if raw
-        else {}
-    )
+    return json.loads(raw.decode("utf-8")) if raw else {}
 
 
 def load_state():
     try:
-        with open(
-            STATE_FILE,
-            encoding="utf-8"
-        ) as file:
+        with open(STATE_FILE, encoding="utf-8") as file:
             value = json.load(file)
-
-            return (
-                value
-                if isinstance(value, dict)
-                else {}
-            )
+            return value if isinstance(value, dict) else {}
 
     except (OSError, ValueError):
         return {}
 
 
 def save_state(state):
-    with open(
-        STATE_FILE,
-        "w",
-        encoding="utf-8"
-    ) as file:
-        json.dump(
-            state,
-            file,
-            ensure_ascii=False,
-            indent=2
-        )
+    with open(STATE_FILE, "w", encoding="utf-8") as file:
+        json.dump(state, file, ensure_ascii=False, indent=2)
 
 
 def today():
@@ -232,16 +188,11 @@ def today():
 
 
 def digest(value):
-    return hashlib.sha256(
-        value.encode("utf-8")
-    ).hexdigest()
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def usage_counter(state):
-    usage = state.setdefault(
-        "translation_usage",
-        {}
-    )
+    usage = state.setdefault("translation_usage", {})
 
     if usage.get("date") != today():
         usage.update({
@@ -252,20 +203,12 @@ def usage_counter(state):
     return usage
 
 
-def chunks_by_utf8(
-    text,
-    limit=TRANSLATION_CHUNK_BYTES
-):
+def chunks_by_utf8(text, limit=TRANSLATION_CHUNK_BYTES):
     result = []
     current = ""
 
-    for token in re.findall(
-        r"\S+|\s+",
-        text
-    ):
-        if len(
-            (current + token).encode("utf-8")
-        ) <= limit:
+    for token in re.findall(r"\S+|\s+", text):
+        if len((current + token).encode("utf-8")) <= limit:
             current += token
             continue
 
@@ -277,12 +220,9 @@ def chunks_by_utf8(
             current = token
         else:
             for char in token:
-                if len(
-                    (current + char).encode("utf-8")
-                ) > limit:
+                if len((current + char).encode("utf-8")) > limit:
                     if current:
                         result.append(current)
-
                     current = char
                 else:
                     current += char
@@ -300,10 +240,7 @@ def translate_piece(text, state):
     usage = usage_counter(state)
     char_count = len(text)
 
-    if (
-        usage["chars"] + char_count
-        > TRANSLATION_DAILY_LIMIT
-    ):
+    if usage["chars"] + char_count > TRANSLATION_DAILY_LIMIT:
         print("Translation safety cap reached.")
         return None
 
@@ -313,54 +250,33 @@ def translate_piece(text, state):
         "de": MYMEMORY_EMAIL,
     })
 
-    url = (
-        "https://api.mymemory.translated.net/get?"
-        + query
-    )
+    url = "https://api.mymemory.translated.net/get?" + query
 
-    status, raw = request(
-        url,
-        timeout=20
-    )
+    status, raw = request(url, timeout=20)
 
     if status != 200:
         print(f"MyMemory HTTP {status}")
         return None
 
     try:
-        obj = json.loads(
-            raw.decode("utf-8")
-        )
+        obj = json.loads(raw.decode("utf-8"))
 
-        if int(
-            obj.get("responseStatus", 0)
-        ) != 200:
-            print(
-                "MyMemory response:",
-                obj.get("responseDetails")
-            )
+        if int(obj.get("responseStatus", 0)) != 200:
+            print("MyMemory response:", obj.get("responseDetails"))
             return None
 
-        translated = obj.get(
-            "responseData",
-            {}
-        ).get(
-            "translatedText",
-            ""
+        translated = obj.get("responseData", {}).get(
+            "translatedText", ""
         )
 
         if not translated:
             return None
 
         usage["chars"] += char_count
-
         return html.unescape(translated)
 
     except Exception as error:
-        print(
-            "MyMemory parse error:",
-            error
-        )
+        print("MyMemory parse error:", error)
         return None
 
 
@@ -370,13 +286,8 @@ def translate(text, state):
     if not text:
         return ""
 
-    english_count = len(
-        re.findall(r"[A-Za-z]", text)
-    )
-
-    russian_count = len(
-        re.findall(r"[А-Яа-яЁё]", text)
-    )
+    english_count = len(re.findall(r"[A-Za-z]", text))
+    russian_count = len(re.findall(r"[А-Яа-яЁё]", text))
 
     if russian_count > english_count:
         return text
@@ -384,10 +295,7 @@ def translate(text, state):
     parts = []
 
     for part in chunks_by_utf8(text):
-        result = translate_piece(
-            part,
-            state
-        )
+        result = translate_piece(part, state)
 
         if result is None:
             return None
@@ -411,14 +319,8 @@ def parse_rss(raw):
     entries = []
 
     for item in root.findall(".//item"):
-        title = clean_text(
-            item.findtext("title", "")
-        )
-
-        link = clean_text(
-            item.findtext("link", "")
-        )
-
+        title = clean_text(item.findtext("title", ""))
+        link = clean_text(item.findtext("link", ""))
         description = clean_text(
             item.findtext("description", "")
         )
@@ -434,38 +336,20 @@ def parse_rss(raw):
         "a": "http://www.w3.org/2005/Atom"
     }
 
-    for item in root.findall(
-        ".//a:entry",
-        namespaces
-    ):
+    for item in root.findall(".//a:entry", namespaces):
         title = clean_text(
-            item.findtext(
-                "a:title",
-                "",
-                namespaces
-            )
+            item.findtext("a:title", "", namespaces)
         )
 
-        link_element = item.find(
-            "a:link",
-            namespaces
-        )
-
+        link_element = item.find("a:link", namespaces)
         link = (
-            link_element.attrib.get(
-                "href",
-                ""
-            )
+            link_element.attrib.get("href", "")
             if link_element is not None
             else ""
         )
 
         description = clean_text(
-            item.findtext(
-                "a:summary",
-                "",
-                namespaces
-            )
+            item.findtext("a:summary", "", namespaces)
         )
 
         if title and link:
@@ -479,55 +363,36 @@ def parse_rss(raw):
 
 
 def parse_html_listing(raw, base_url):
-    soup = BeautifulSoup(
-        raw,
-        "html.parser"
-    )
-
-    base_host = urllib.parse.urlparse(
-        base_url
-    ).netloc
+    soup = BeautifulSoup(raw, "html.parser")
+    base_host = urllib.parse.urlparse(base_url).netloc
 
     found = []
     seen = set()
 
     for link_element in soup.select("a[href]"):
         title = clean_text(
-            link_element.get_text(
-                " ",
-                strip=True
-            )
+            link_element.get_text(" ", strip=True)
             or link_element.get("aria-label")
             or link_element.get("title")
         )
 
         href = urllib.parse.urljoin(
             base_url,
-            link_element.get("href", "")
+            link_element.get("href", ""),
         )
 
         parsed = urllib.parse.urlparse(href)
 
-        if (
-            not title
-            or len(title) < 14
-            or len(title) > 180
-        ):
+        if not title or len(title) < 14 or len(title) > 180:
             continue
 
-        if parsed.scheme not in (
-            "http",
-            "https"
-        ):
+        if parsed.scheme not in ("http", "https"):
             continue
 
         if parsed.netloc != base_host:
             continue
 
-        if (
-            href.rstrip("/")
-            == base_url.rstrip("/")
-        ):
+        if href.rstrip("/") == base_url.rstrip("/"):
             continue
 
         if href in seen:
@@ -567,18 +432,12 @@ def parse_html_listing(raw, base_url):
 
 
 def article_description(url):
-    status, raw = request(
-        url,
-        timeout=20
-    )
+    status, raw = request(url, timeout=20)
 
     if status != 200 or not raw:
         return ""
 
-    soup = BeautifulSoup(
-        raw,
-        "html.parser"
-    )
+    soup = BeautifulSoup(raw, "html.parser")
 
     for selector in (
         'meta[name="description"]',
@@ -587,9 +446,7 @@ def article_description(url):
         tag = soup.select_one(selector)
 
         if tag and tag.get("content"):
-            return clean_text(
-                tag["content"]
-            )[:1400]
+            return clean_text(tag["content"])[:1400]
 
     for tag in soup([
         "script",
@@ -601,12 +458,8 @@ def article_description(url):
         tag.decompose()
 
     paragraphs = [
-        clean_text(
-            p.get_text(" ", strip=True)
-        )
-        for p in soup.select(
-            "article p, main p, .content p"
-        )
+        clean_text(p.get_text(" ", strip=True))
+        for p in soup.select("article p, main p, .content p")
     ]
 
     paragraphs = [
@@ -615,16 +468,11 @@ def article_description(url):
         if len(paragraph) > 35
     ]
 
-    return " ".join(
-        paragraphs[:4]
-    )[:1400]
+    return " ".join(paragraphs[:4])[:1400]
 
 
 def get_entries(source):
-    status, raw = request(
-        source["url"],
-        timeout=30
-    )
+    status, raw = request(source["url"], timeout=30)
 
     if status != 200 or not raw:
         print(
@@ -637,22 +485,15 @@ def get_entries(source):
         if source["kind"] == "rss":
             return parse_rss(raw)[:25]
 
-        return parse_html_listing(
-            raw,
-            source["url"]
-        )
+        return parse_html_listing(raw, source["url"])
 
     except Exception as error:
-        print(
-            f"Parse error {source['name']}: {error}"
-        )
+        print(f"Parse error {source['name']}: {error}")
         return []
 
 
 def classify(title, description, source):
-    text = (
-        title + " " + description
-    ).lower()
+    text = (title + " " + description).lower()
 
     if re.search(
         r"\b(giveaway|give away|win prizes|раздач|розыгрыш)\b",
@@ -685,10 +526,7 @@ def classify(title, description, source):
 
 
 def publish_post(source, entry, kind, state):
-    title_ru = translate(
-        entry["title"],
-        state
-    )
+    title_ru = translate(entry["title"], state)
 
     description_source = (
         entry.get("description")
@@ -696,18 +534,12 @@ def publish_post(source, entry, kind, state):
     )
 
     description_ru = (
-        translate(
-            description_source[:1000],
-            state
-        )
+        translate(description_source[:1000], state)
         if description_source
         else ""
     )
 
-    if (
-        title_ru is None
-        or description_ru is None
-    ):
+    if title_ru is None or description_ru is None:
         print(
             "Translation failed; leave item unseen for retry:",
             entry["url"],
@@ -732,9 +564,7 @@ def publish_post(source, entry, kind, state):
     )
 
     payload = {
-        "name": (
-            f"{labels[kind]} | {version}: {title}"
-        )[:100],
+        "name": f"{labels[kind]} | {version}: {title}"[:100],
         "auto_archive_duration": 1440,
         "message": {
             "content": body[:1900],
@@ -779,24 +609,13 @@ def run_news():
                 source,
             )
 
-            if (
-                kind == "rumor"
-                and source.get("official")
-            ):
+            if kind == "rumor" and source.get("official"):
                 kind = "news"
 
-            if (
-                kind != "rumor"
-                and not source.get("official")
-            ):
+            if kind != "rumor" and not source.get("official"):
                 continue
 
-            if publish_post(
-                source,
-                entry,
-                kind,
-                state
-            ):
+            if publish_post(source, entry, kind, state):
                 seen.add(key)
                 count += 1
 
@@ -814,9 +633,7 @@ def run_news():
     state["seen"] = list(seen)[-4000:]
     save_state(state)
 
-    print(
-        f"News run finished. Published: {count}"
-    )
+    print(f"News run finished. Published: {count}")
 
 
 def run_shop():
@@ -832,114 +649,78 @@ def run_shop():
             f"Fortnite shop API HTTP {status}"
         )
 
-    data = json.loads(
-        raw.decode("utf-8")
-    ).get("data", {})
+    try:
+        response_data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Invalid Fortnite shop API response: {error}") from error
 
-    shop_date = str(
-        data.get("shopDate") or today()
-    )
+    data = response_data.get("data", {})
+    if not isinstance(data, dict):
+        raise RuntimeError("Fortnite shop API returned invalid data.")
+
+    shop_date = str(data.get("shopDate") or today())
+    today_date = today()
 
     images = [
         str(item)
         for item in (data.get("images") or [])
-        if str(item).startswith("http")
+        if isinstance(item, str)
+        and item.startswith(("https://", "http://"))
     ][:4]
 
     if not images:
-        raise RuntimeError(
-            "Shop API returned no usable images."
-        )
+        raise RuntimeError("Shop API returned no usable images.")
 
-    item_count = data.get(
-        "itemCount",
-        "неизвестно"
-    )
-
+    item_count = data.get("itemCount", "неизвестно")
     shop = state.setdefault("shop", {})
-    today_date = today()
 
-    # -------------------------------------------------
-    # НУМЕРАЦИЯ
-    # -------------------------------------------------
-
-    existing_today = (
-        shop.get("date") == today_date
+    # Счётчик берётся из обоих поддерживаемых мест state.json.
+    # Никакая миграция не должна сбрасывать существующий номер на #1.
+    last_number = max(
+        int(shop.get("last_number", 0) or 0),
+        int(state.get("last_number", 0) or 0),
     )
+    existing_today = shop.get("date") == today_date
 
     if existing_today:
-        # Сегодняшняя публикация сохраняет свой номер.
-        # При первой миграции на новый формат ставим #1.
-        if not shop.get("number_marker_migrated"):
-            number = 1
-        else:
-            number = int(
-                shop.get(
-                    "last_number",
-                    state.get("last_number", 1)
-                )
-            )
-
+        number = int(shop.get("last_number", 0) or state.get("last_number", 0) or 1)
     else:
-        # Новый день — следующий номер.
-        # Счётчик берётся из state.json.
-        last_number = max(
-            int(shop.get("last_number", 0)),
-            int(state.get("last_number", 0)),
-        )
-
         number = last_number + 1
 
-    # -------------------------------------------------
-    # EMBEDS
-    # -------------------------------------------------
+    sparkle_url = "https://discord.com/assets/10cfdf082083ea92.svg?utm_source=chatgpt.com"
+    shop_title = (
+        f"**[✨]({sparkle_url}) НОВЫЙ МАГАЗИН FORTNITE "
+        f"[✨]({sparkle_url})**"
+    )
 
     embeds = []
-
-    for index, url in enumerate(images):
+    for index, image_url in enumerate(images):
         embed = {
             "color": 0x7855FF,
-            "image": {
-                "url": url
-            },
+            "image": {"url": image_url},
         }
 
         if index == 0:
-            embed["title"] = (
-                "✨ НОВЫЙ МАГАЗИН FORTNITE ✨"
-            )
-
             embed["description"] = (
+                f"{shop_title}\n\n"
                 f"**Дата магазина:** {shop_date}\n"
                 f"**Предметов в магазине:** {item_count}"
             )
 
         if index == len(images) - 1:
-            embed["footer"] = {
-                "text": f"#{number}"
-            }
+            embed["footer"] = {"text": f"#{number}"}
 
         embeds.append(embed)
 
     message_content = (
-        f"||<@&{FORTNITE_ROLE_ID}>||\n"
-        "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+        f"🛒 МАГАЗИН FORTNITE\n"
+        f"||<@&{FORTNITE_ROLE_ID}>||"
     )
+    allowed_mentions = {"roles": [FORTNITE_ROLE_ID]}
 
-    # -------------------------------------------------
-    # ОБНОВЛЕНИЕ СУЩЕСТВУЮЩЕЙ ТЕМЫ
-    # -------------------------------------------------
-
-    thread_id = (
-        str(shop.get("thread_id", ""))
-        if existing_today
-        else ""
-    )
-
-    same_forum = (
-        str(shop.get("forum_id", FORUM_ID))
-        == str(FORUM_ID)
-    )
+    thread_id = str(shop.get("thread_id", "")) if existing_today else ""
+    same_forum = str(shop.get("forum_id", FORUM_ID)) == str(FORUM_ID)
+    create_replacement = bool(thread_id and same_forum)
 
     if thread_id and same_forum:
         try:
@@ -950,23 +731,18 @@ def run_shop():
 
             if messages:
                 message_id = messages[0]["id"]
-
                 discord(
                     "PATCH",
                     f"/channels/{thread_id}",
-                    {
-                        "name": (
-                            f"🛒 МАГАЗИН FORTNITE — {today_date}"
-                        )
-                    },
+                    {"name": f"🛒 МАГАЗИН FORTNITE — {today_date}"},
                 )
-
                 discord(
                     "PATCH",
                     f"/channels/{thread_id}/messages/{message_id}",
                     {
                         "content": message_content,
                         "embeds": embeds,
+                        "allowed_mentions": allowed_mentions,
                     },
                 )
 
@@ -975,54 +751,34 @@ def run_shop():
                     "thread_id": thread_id,
                     "forum_id": str(FORUM_ID),
                     "last_number": number,
-                    "number_marker_migrated": True,
                 })
-
-                state["last_number"] = number
+                state["last_number"] = max(last_number, number)
                 save_state(state)
-
-                print(
-                    f"Updated today's Fortnite shop post #{number}."
-                )
+                print(f"Updated today's Fortnite shop post #{number}.")
                 return
 
-            # Тема существует, но сообщение отсутствует.
-            # Создадим замену с тем же номером.
-
-            print(
-                "Shop thread has no messages. "
-                "Creating replacement with the same number."
-            )
+            # Тема существует, но стартовое сообщение отсутствует.
+            # Создаём замену с тем же номером.
+            print("Existing Fortnite shop thread has no messages; creating a replacement.")
 
         except RuntimeError as error:
-            # Если Discord вернул 404, тема удалена.
-            # В этом случае можно создать замену.
-            # Любая другая ошибка должна остановить запуск,
-            # чтобы случайно не создать дубликат.
-
-            if "HTTP 404" in str(error):
-                print(
-                    "Today's shop thread was deleted. "
-                    "Creating replacement with the same number."
-                )
-            else:
+            # Только достоверный HTTP 404 означает, что тема/сообщение удалены.
+            # 401/403/429/5xx и сетевые ошибки должны останавливать запуск,
+            # а не создавать потенциальный дубликат.
+            if not re.search(r"HTTP 404\b", str(error)):
                 raise
-
-    # -------------------------------------------------
-    # СОЗДАНИЕ НОВОЙ ТЕМЫ
-    # -------------------------------------------------
+            print(f"Existing Fortnite shop post returned HTTP 404; replacing #{number}.")
 
     post = discord(
         "POST",
         f"/channels/{FORUM_ID}/threads",
         {
-            "name": (
-                f"🛒 МАГАЗИН FORTNITE — {today_date}"
-            ),
+            "name": f"🛒 МАГАЗИН FORTNITE — {today_date}",
             "auto_archive_duration": 1440,
             "message": {
                 "content": message_content,
                 "embeds": embeds,
+                "allowed_mentions": allowed_mentions,
             },
             "applied_tags": [
                 GAME_TAGS["fortnite"],
@@ -1031,34 +787,23 @@ def run_shop():
         },
     )
 
-    # -------------------------------------------------
-    # СОХРАНЕНИЕ СЧЁТЧИКА
-    # -------------------------------------------------
-
     shop.update({
         "date": today_date,
         "thread_id": str(post["id"]),
         "forum_id": str(FORUM_ID),
         "last_number": number,
-        "number_marker_migrated": True,
     })
-
-    state["last_number"] = number
-
+    state["last_number"] = max(last_number, number)
     save_state(state)
 
-    print(
-        f"Created Fortnite shop post #{number}."
-    )
+    action = "replacement" if create_replacement else "new post"
+    print(f"Created Fortnite shop {action} #{number}.")
 
 
 def main():
     import sys
 
-    mode = os.environ.get(
-        "BOT_MODE",
-        ""
-    ).lower()
+    mode = os.environ.get("BOT_MODE", "").lower()
 
     if not mode:
         mode = (
