@@ -1,7 +1,7 @@
 
 name: Магазин Fortnite
 
-on:
+'on':
   schedule:
     - cron: "10 0 * * *"
   workflow_dispatch:
@@ -24,3 +24,4 @@ jobs:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
         run: python bot.py
+        
