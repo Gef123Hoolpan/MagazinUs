@@ -5,6 +5,8 @@
   "shop": {
     "date": "2026-12-16",
     "thread_id": "1582518608674820254",
-    "last_number": 2
+    "last_number": 1,
+    "forum_id": "1582450534122659972",
+    "number_marker_migrated": true
   }
 }
