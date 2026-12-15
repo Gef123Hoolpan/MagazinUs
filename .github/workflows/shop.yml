@@ -6,6 +6,9 @@ name: Магазин Fortnite
     - cron: "30 23 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -14,6 +17,8 @@ jobs:
     steps:
       - name: Получить файлы проекта
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Установить Python
         uses: actions/setup-python@v5
