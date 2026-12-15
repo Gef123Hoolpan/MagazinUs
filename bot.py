@@ -3,8 +3,10 @@ import json
 import os
 import re
 import time
+import subprocess
 import urllib.request
 import urllib.error
+
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -17,9 +19,14 @@ ADMIN_CHANNEL_ID = "1203829021054599258"
 CHECK_INTERVAL = 300
 MONITOR_DURATION = 3600
 
+STATE_FILE = "state.json"
 MOSCOW_TZ = ZoneInfo("Europe/Moscow")
 FOOTER_PATTERN = re.compile(r"🛒 #(\d+)")
 OLD_MARKER = "||FORTNITE_SHOP_BOT:"
+
+
+def today_string():
+    return datetime.now(MOSCOW_TZ).date().isoformat()
 
 
 def discord_request(token, endpoint, method="GET", payload=None):
@@ -81,6 +88,65 @@ def get_shop():
     return date, count, images[:10]
 
 
+def load_state():
+    if not os.path.exists(STATE_FILE):
+        return {
+            "last_number": 0,
+            "last_date": None,
+            "message_id": None
+        }
+
+    with open(STATE_FILE, "r", encoding="utf-8") as file:
+        state = json.load(file)
+
+    return {
+        "last_number": int(state.get("last_number", 0)),
+        "last_date": state.get("last_date"),
+        "message_id": state.get("message_id")
+    }
+
+
+def save_state(state):
+    with open(STATE_FILE, "w", encoding="utf-8") as file:
+        json.dump(
+            state,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
+
+    subprocess.run(
+        ["git", "config", "user.name", "Fortnite Shop Bot"],
+        check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
+        check=True
+    )
+
+    subprocess.run(["git", "add", STATE_FILE], check=True)
+
+    changed = subprocess.run(
+        ["git", "diff", "--cached", "--quiet", "--", STATE_FILE]
+    )
+
+    if changed.returncode == 0:
+        print("Память уже сохранена, изменений нет.")
+        return
+
+    if changed.returncode != 1:
+        raise RuntimeError("Не удалось проверить изменения state.json.")
+
+    subprocess.run(
+        ["git", "commit", "-m", "Обновление памяти Fortnite Shop Bot"],
+        check=True
+    )
+
+    subprocess.run(["git", "push"], check=True)
+
+    print("Память успешно сохранена в GitHub.")
+
+
 def build_embeds(date, count, images, number):
     embeds = []
 
@@ -103,21 +169,6 @@ def build_embeds(date, count, images, number):
     return embeds
 
 
-def get_message_date(message):
-    timestamp = message.get("timestamp")
-
-    if not timestamp:
-        return None
-
-    try:
-        created = datetime.fromisoformat(
-            timestamp.replace("Z", "+00:00")
-        )
-        return created.astimezone(MOSCOW_TZ).date()
-    except (ValueError, TypeError):
-        return None
-
-
 def get_message_number(message):
     for embed in message.get("embeds", []):
         footer = embed.get("footer") or {}
@@ -129,7 +180,22 @@ def get_message_number(message):
     return None
 
 
-def find_daily_message(token, channel_id):
+def get_message_date(message):
+    timestamp = message.get("timestamp")
+
+    if not timestamp:
+        return None
+
+    try:
+        created = datetime.fromisoformat(
+            timestamp.replace("Z", "+00:00")
+        )
+        return created.astimezone(MOSCOW_TZ).date().isoformat()
+    except (ValueError, TypeError):
+        return None
+
+
+def find_today_message(token, channel_id):
     bot_user = discord_request(token, "/users/@me")
     bot_id = bot_user["id"]
 
@@ -138,8 +204,8 @@ def find_daily_message(token, channel_id):
         f"/channels/{channel_id}/messages?limit=100"
     )
 
-    today = datetime.now(MOSCOW_TZ).date()
-    daily_message = None
+    today = today_string()
+    today_message = None
     highest_number = 0
 
     for message in messages or []:
@@ -151,25 +217,15 @@ def find_daily_message(token, channel_id):
         if number is not None:
             highest_number = max(highest_number, number)
 
-        is_legacy_message = OLD_MARKER in message.get("content", "")
-        is_numbered_message = number is not None
-
-        if not (is_legacy_message or is_numbered_message):
+        is_legacy = OLD_MARKER in message.get("content", "")
+        if number is None and not is_legacy:
             continue
 
         if get_message_date(message) == today:
-            daily_message = message
+            today_message = message
             break
 
-    if daily_message:
-        number = get_message_number(daily_message)
-
-        if number is None:
-            number = highest_number + 1
-
-        return daily_message, number
-
-    return None, highest_number + 1
+    return today_message, highest_number
 
 
 def shop_matches(message, date, count, images):
@@ -206,9 +262,59 @@ def notify_admin(token, text):
         print("Не удалось отправить сообщение в админ-канал:", error)
 
 
-def update_shop(token, channel_id, date, count, images):
-    existing, number = find_daily_message(token, channel_id)
+def get_daily_publication(token, channel_id, state):
+    today = today_string()
+
+    # Если сегодняшняя публикация уже сохранена в памяти,
+    # сначала пытаемся получить её напрямую по ID.
+    if state["last_date"] == today and state["message_id"]:
+        try:
+            message = discord_request(
+                token,
+                f"/channels/{channel_id}/messages/{state['message_id']}"
+            )
+            return message, state["last_number"]
+        except Exception as error:
+            print("Не удалось найти сохранённое сообщение:", error)
+
+    # Восстановление по истории Discord, если память отсутствует
+    # или сохранённое сообщение больше недоступно.
+    today_message, highest_number = find_today_message(
+        token, channel_id
+    )
+
+    state["last_number"] = max(
+        state["last_number"],
+        highest_number
+    )
+
+    if today_message:
+        number = get_message_number(today_message)
+
+        if number is None:
+            number = state["last_number"] + 1
+
+        state["last_number"] = max(state["last_number"], number)
+        state["last_date"] = today
+        state["message_id"] = today_message["id"]
+
+        save_state(state)
+
+        return today_message, number
+
+    # Новая дата — новая публикация и новый номер.
+    number = state["last_number"] + 1
+
+    return None, number
+
+
+def update_shop(token, channel_id, state, date, count, images):
+    existing, number = get_daily_publication(
+        token, channel_id, state
+    )
+
     embeds = build_embeds(date, count, images, number)
+    today = today_string()
 
     if existing:
         if shop_matches(existing, date, count, images):
@@ -216,7 +322,7 @@ def update_shop(token, channel_id, date, count, images):
             old_format = OLD_MARKER in existing.get("content", "")
 
             if footer_ok and not old_format:
-                print(f"Магазин не изменился. Публикация #{number} уже актуальна.")
+                print(f"Магазин не изменился. Публикация #{number} актуальна.")
                 return
 
             new_content = "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
@@ -232,7 +338,7 @@ def update_shop(token, channel_id, date, count, images):
                 }
             )
 
-            print(f"Публикация переведена на новый формат: #{number}")
+            print(f"Публикация #{number} переведена на новый формат.")
             return
 
         discord_request(
@@ -247,26 +353,33 @@ def update_shop(token, channel_id, date, count, images):
         )
 
         print(f"Публикация #{number} обновлена!")
+        return
 
-    else:
-        content = (
-            f"||<@&{ROLE_ID}>||\n"
-            "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
-        )
+    # Создание новой публикации для нового цикла.
+    content = (
+        f"||<@&{ROLE_ID}>||\n"
+        "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+    )
 
-        discord_request(
-            token,
-            f"/channels/{channel_id}/messages",
-            method="POST",
-            payload={
-                "content": content,
-                "embeds": embeds,
-                "allowed_mentions": {"roles": [ROLE_ID]}
-            }
-        )
+    created = discord_request(
+        token,
+        f"/channels/{channel_id}/messages",
+        method="POST",
+        payload={
+            "content": content,
+            "embeds": embeds,
+            "allowed_mentions": {"roles": [ROLE_ID]}
+        }
+    )
 
-        print(f"Создана новая публикация #{number}!")
+    # Сначала сохраняем ID созданного сообщения и номер.
+    state["last_number"] = number
+    state["last_date"] = today
+    state["message_id"] = created["id"]
 
+    save_state(state)
+
+    print(f"Создана новая публикация #{number}!")
     print("Дата магазина:", date)
     print("Изображений:", len(images))
 
@@ -275,11 +388,14 @@ def main():
     token = os.environ["DISCORD_TOKEN"]
     channel_id = os.environ["DISCORD_CHANNEL_ID"]
 
+    state = load_state()
+
     deadline = time.monotonic() + MONITOR_DURATION
     error_active = False
 
     print("Мониторинг магазина Fortnite запущен.")
     print("Проверка каждые 5 минут. Продолжительность: 1 час.")
+    print("Последний номер:", state["last_number"])
 
     while time.monotonic() < deadline:
         try:
@@ -288,6 +404,7 @@ def main():
             update_shop(
                 token,
                 channel_id,
+                state,
                 date,
                 count,
                 images
