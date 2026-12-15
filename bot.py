@@ -1,4 +1,3 @@
-
 import os
 import re
 import json
@@ -169,18 +168,35 @@ def discord(method, path, payload=None):
 
 
 def load_state():
+    if not os.path.exists(STATE_FILE):
+        return {}
+
     try:
         with open(STATE_FILE, encoding="utf-8") as file:
             value = json.load(file)
-            return value if isinstance(value, dict) else {}
 
-    except (OSError, ValueError):
-        return {}
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(
+            f"Cannot read {STATE_FILE}; refusing to reset saved state: {error}"
+        ) from error
+
+    if not isinstance(value, dict):
+        raise RuntimeError(
+            f"{STATE_FILE} must contain a JSON object. "
+            "Refusing to overwrite it."
+        )
+
+    return value
 
 
 def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as file:
+    temporary_file = STATE_FILE + ".tmp"
+
+    with open(temporary_file, "w", encoding="utf-8") as file:
         json.dump(state, file, ensure_ascii=False, indent=2)
+        file.write("\n")
+
+    os.replace(temporary_file, STATE_FILE)
 
 
 def today():
@@ -191,14 +207,40 @@ def digest(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def safe_counter(value, field_name):
+    try:
+        number = int(value or 0)
+    except (TypeError, ValueError) as error:
+        raise RuntimeError(
+            f"Invalid counter in state.json: {field_name}={value!r}"
+        ) from error
+
+    if number < 0:
+        raise RuntimeError(
+            f"Negative counter in state.json: {field_name}={number}"
+        )
+
+    return number
+
+
 def usage_counter(state):
     usage = state.setdefault("translation_usage", {})
+
+    if not isinstance(usage, dict):
+        raise RuntimeError(
+            "Invalid translation_usage in state.json."
+        )
 
     if usage.get("date") != today():
         usage.update({
             "date": today(),
             "chars": 0,
         })
+
+    usage["chars"] = safe_counter(
+        usage.get("chars", 0),
+        "translation_usage.chars",
+    )
 
     return usage
 
@@ -261,13 +303,20 @@ def translate_piece(text, state):
     try:
         obj = json.loads(raw.decode("utf-8"))
 
+        if not isinstance(obj, dict):
+            print("MyMemory returned an invalid response.")
+            return None
+
         if int(obj.get("responseStatus", 0)) != 200:
             print("MyMemory response:", obj.get("responseDetails"))
             return None
 
-        translated = obj.get("responseData", {}).get(
-            "translatedText", ""
-        )
+        response_data = obj.get("responseData")
+
+        if not isinstance(response_data, dict):
+            return None
+
+        translated = response_data.get("translatedText", "")
 
         if not translated:
             return None
@@ -275,7 +324,7 @@ def translate_piece(text, state):
         usage["chars"] += char_count
         return html.unescape(translated)
 
-    except Exception as error:
+    except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError) as error:
         print("MyMemory parse error:", error)
         return None
 
@@ -586,7 +635,15 @@ def publish_post(source, entry, kind, state):
 
 def run_news():
     state = load_state()
-    seen = set(state.get("seen", []))
+
+    seen_value = state.get("seen", [])
+
+    if not isinstance(seen_value, list):
+        raise RuntimeError(
+            "Invalid 'seen' value in state.json; expected a list."
+        )
+
+    seen = set(str(item) for item in seen_value)
     count = 0
 
     for source in SOURCES + RUMOUR_SOURCES:
@@ -652,48 +709,86 @@ def run_shop():
     try:
         response_data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise RuntimeError(f"Invalid Fortnite shop API response: {error}") from error
+        raise RuntimeError(
+            f"Invalid Fortnite shop API response: {error}"
+        ) from error
+
+    if not isinstance(response_data, dict):
+        raise RuntimeError(
+            "Fortnite shop API returned invalid JSON structure."
+        )
 
     data = response_data.get("data", {})
+
     if not isinstance(data, dict):
-        raise RuntimeError("Fortnite shop API returned invalid data.")
+        raise RuntimeError(
+            "Fortnite shop API returned invalid data."
+        )
 
     shop_date = str(data.get("shopDate") or today())
     today_date = today()
 
+    raw_images = data.get("images") or []
+
+    if not isinstance(raw_images, list):
+        raise RuntimeError(
+            "Fortnite shop API returned an invalid images list."
+        )
+
     images = [
-        str(item)
-        for item in (data.get("images") or [])
+        item
+        for item in raw_images
         if isinstance(item, str)
         and item.startswith(("https://", "http://"))
     ][:4]
 
     if not images:
-        raise RuntimeError("Shop API returned no usable images.")
+        raise RuntimeError(
+            "Shop API returned no usable images."
+        )
 
     item_count = data.get("itemCount", "неизвестно")
+
     shop = state.setdefault("shop", {})
 
-    # Счётчик берётся из обоих поддерживаемых мест state.json.
-    # Никакая миграция не должна сбрасывать существующий номер на #1.
+    if not isinstance(shop, dict):
+        raise RuntimeError(
+            "Invalid 'shop' object in state.json. "
+            "Refusing to reset the shop counter."
+        )
+
+    # Берём максимальный номер из обоих поддерживаемых мест state.json.
+    # Это предотвращает откат счётчика и потерю нумерации.
     last_number = max(
-        int(shop.get("last_number", 0) or 0),
-        int(state.get("last_number", 0) or 0),
+        safe_counter(
+            shop.get("last_number", 0),
+            "shop.last_number",
+        ),
+        safe_counter(
+            state.get("last_number", 0),
+            "last_number",
+        ),
     )
+
     existing_today = shop.get("date") == today_date
 
     if existing_today:
-        number = int(shop.get("last_number", 0) or state.get("last_number", 0) or 1)
+        number = max(last_number, 1)
     else:
         number = last_number + 1
 
-    sparkle_url = "https://discord.com/assets/10cfdf082083ea92.svg?utm_source=chatgpt.com"
+    sparkle_url = (
+        "https://discord.com/assets/"
+        "10cfdf082083ea92.svg?utm_source=chatgpt.com"
+    )
+
     shop_title = (
         f"**[✨]({sparkle_url}) НОВЫЙ МАГАЗИН FORTNITE "
         f"[✨]({sparkle_url})**"
     )
 
     embeds = []
+
     for index, image_url in enumerate(images):
         embed = {
             "color": 0x7855FF,
@@ -713,13 +808,25 @@ def run_shop():
         embeds.append(embed)
 
     message_content = (
-        f"🛒 МАГАЗИН FORTNITE\n"
+        "🛒 МАГАЗИН FORTNITE\n"
         f"||<@&{FORTNITE_ROLE_ID}>||"
     )
-    allowed_mentions = {"roles": [FORTNITE_ROLE_ID]}
 
-    thread_id = str(shop.get("thread_id", "")) if existing_today else ""
-    same_forum = str(shop.get("forum_id", FORUM_ID)) == str(FORUM_ID)
+    allowed_mentions = {
+        "roles": [FORTNITE_ROLE_ID]
+    }
+
+    thread_id = (
+        str(shop.get("thread_id", ""))
+        if existing_today
+        else ""
+    )
+
+    same_forum = (
+        str(shop.get("forum_id", FORUM_ID))
+        == str(FORUM_ID)
+    )
+
     create_replacement = bool(thread_id and same_forum)
 
     if thread_id and same_forum:
@@ -731,11 +838,17 @@ def run_shop():
 
             if messages:
                 message_id = messages[0]["id"]
+
                 discord(
                     "PATCH",
                     f"/channels/{thread_id}",
-                    {"name": f"🛒 МАГАЗИН FORTNITE — {today_date}"},
+                    {
+                        "name": (
+                            f"🛒 МАГАЗИН FORTNITE — {today_date}"
+                        ),
+                    },
                 )
+
                 discord(
                     "PATCH",
                     f"/channels/{thread_id}/messages/{message_id}",
@@ -752,22 +865,37 @@ def run_shop():
                     "forum_id": str(FORUM_ID),
                     "last_number": number,
                 })
-                state["last_number"] = max(last_number, number)
+
+                state["last_number"] = max(
+                    last_number,
+                    number,
+                )
+
                 save_state(state)
-                print(f"Updated today's Fortnite shop post #{number}.")
+
+                print(
+                    f"Updated today's Fortnite shop post #{number}."
+                )
                 return
 
             # Тема существует, но стартовое сообщение отсутствует.
             # Создаём замену с тем же номером.
-            print("Existing Fortnite shop thread has no messages; creating a replacement.")
+            print(
+                "Existing Fortnite shop thread has no messages; "
+                "creating a replacement."
+            )
 
         except RuntimeError as error:
-            # Только достоверный HTTP 404 означает, что тема/сообщение удалены.
-            # 401/403/429/5xx и сетевые ошибки должны останавливать запуск,
-            # а не создавать потенциальный дубликат.
+            # Только HTTP 404 разрешает создание замены.
+            # Остальные ошибки останавливают запуск,
+            # чтобы не создавать потенциальный дубликат.
             if not re.search(r"HTTP 404\b", str(error)):
                 raise
-            print(f"Existing Fortnite shop post returned HTTP 404; replacing #{number}.")
+
+            print(
+                f"Existing Fortnite shop post returned HTTP 404; "
+                f"replacing #{number}."
+            )
 
     post = discord(
         "POST",
@@ -793,11 +921,19 @@ def run_shop():
         "forum_id": str(FORUM_ID),
         "last_number": number,
     })
-    state["last_number"] = max(last_number, number)
+
+    state["last_number"] = max(
+        last_number,
+        number,
+    )
+
     save_state(state)
 
     action = "replacement" if create_replacement else "new post"
-    print(f"Created Fortnite shop {action} #{number}.")
+
+    print(
+        f"Created Fortnite shop {action} #{number}."
+    )
 
 
 def main():
