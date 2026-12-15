@@ -3,12 +3,13 @@ name: Магазин Fortnite
 
 'on':
   schedule:
-    - cron: "10 0 * * *"
+    - cron: "30 23 * * *"
   workflow_dispatch:
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Получить файлы проекта
@@ -19,9 +20,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Опубликовать магазин
+      - name: Мониторинг магазина Fortnite
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
         run: python bot.py
-        
