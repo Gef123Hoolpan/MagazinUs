@@ -89,7 +89,7 @@ SCRAPE_USER_AGENT = (
 
 TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
-DESCRIPTION_TRANSLATE_LIMIT = 600
+DESCRIPTION_TRANSLATE_LIMIT = 1200
 MAX_POSTS_PER_RUN = 30
 
 # Сколько хэшей seen держим в state.json. Старое всё равно
@@ -1830,16 +1830,6 @@ def article_extract(url, expected_title=None):
             'meta[name="twitter:description"]',
         ]
 
-        generic_phrases = [
-            "play free now",
-            "battle royale that pits 100 players",
-            "become the lone survivor",
-            "free-to-play battle royale",
-            "играйте бесплатно прямо сейчас",
-            "станьте единственным выжившим",
-            "высокий урон за выстрел",
-        ]
-
         title_tokens = set()
 
         if expected_title:
@@ -1863,9 +1853,7 @@ def article_extract(url, expected_title=None):
             if contains_unsupported_script(candidate):
                 continue
 
-            lowered = candidate.lower()
-
-            if any(phrase in lowered for phrase in generic_phrases):
+            if matches_generic_phrases(candidate):
                 continue
 
             if title_tokens:
@@ -2349,6 +2337,59 @@ KIND_LABEL = {
 }
 
 
+# Общие фразы-заглушки, которые сайты подставляют вместо
+# описания конкретной новости (SEO-тексты со всего сайта).
+GENERIC_DESCRIPTION_PHRASES = [
+    "play free now",
+    "battle royale that pits 100 players",
+    "become the lone survivor",
+    "free-to-play battle royale",
+    "играйте бесплатно прямо сейчас",
+    "станьте единственным выжившим",
+    "высокий урон за выстрел",
+]
+
+
+def matches_generic_phrases(text):
+    """
+    True, если текст содержит маркетинговую заглушку
+    вместо описания новости.
+    """
+    if not text:
+        return False
+
+    lowered = text.lower()
+
+    return any(
+        phrase in lowered
+        for phrase in GENERIC_DESCRIPTION_PHRASES
+    )
+
+
+def is_unrelated_to_title(text, expected_title):
+    """
+    True, если описание не пересекается с заголовком статьи
+    ни по одному значимому слову (описание «со всего сайта»).
+    """
+    if not expected_title:
+        return False
+
+    title_tokens = {
+        token
+        for token in normalize_title(expected_title).split()
+        if len(token) >= 5
+    }
+
+    if not title_tokens:
+        return False
+
+    description_tokens = set(
+        normalize_title(text).split()
+    )
+
+    return not (title_tokens & description_tokens)
+
+
 def publish_post(source, entry, kind, state):
     title_source = clean_text(entry.get("title", ""))
 
@@ -2363,38 +2404,34 @@ def publish_post(source, entry, kind, state):
         )
         return False
 
-    description_source = clean_text(
-        entry.get("description", "")
-    )
-
     image = entry.get("image", "")
 
+    # Страница статьи тянется всегда: список новостей отдаёт
+    # обрывок, а полноценный текст живёт на самой странице.
+    # Обрывок из списка используется только как запаска.
+    article_text, fetched_image = article_extract(
+        entry["url"],
+        title_source
+    )
+
+    if fetched_image and not image:
+        image = fetched_image
+
+    description_source = ""
+
+    # Полный текст со страницы статьи: отсев только маркетинговых
+    # заглушек (тело статьи и так связано с заголовком).
+    if article_text and not matches_generic_phrases(article_text):
+        description_source = article_text
+
+    # Запаска: обрывок из списка новостей, если страница статьи
+    # не дала текста. Строгий фильтр: заглушки и «описания
+    # со всего сайта» отбрасываются.
     if not description_source:
-        description_source, fetched_image = article_extract(
-            entry["url"],
-            title_source
-        )
+        snippet = clean_text(entry.get("description", ""))
 
-        if fetched_image and not image:
-            image = fetched_image
-
-    # Не публиковать общие описания сайта вместо новости.
-    if description_source:
-        lowered = description_source.lower()
-
-        generic_phrases = [
-            "play free now",
-            "battle royale that pits 100 players",
-            "become the lone survivor",
-            "играйте бесплатно прямо сейчас",
-            "станьте единственным выжившим",
-        ]
-
-        if any(
-            phrase in lowered
-            for phrase in generic_phrases
-        ):
-            description_source = ""
+        if snippet and not matches_generic_phrases(snippet) and not is_unrelated_to_title(snippet, title_source):
+            description_source = snippet
 
     try:
         title_ru = translate(
@@ -2430,8 +2467,8 @@ def publish_post(source, entry, kind, state):
             return False
     else:
         description_ru = (
-            "Описание публикации не удалось безопасно получить. "
-            "Откройте первоисточник, чтобы прочитать подробности."
+            "Краткое описание недоступно — вся суть в заголовке. "
+            "Подробности в первоисточнике по ссылке ниже."
         )
 
     if not is_valid_russian_result(title_ru):
