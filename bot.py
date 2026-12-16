@@ -155,9 +155,14 @@ ROBLOX_REDEEM_URL = "https://www.roblox.com/redeem"
 # ============================================================
 # NEWS SOURCES
 # ============================================================
-# kind: "rss" | "html" | "steam"
+# kind: "rss" | "html" | "steam" | "fapi"
 # steam-источники - резерв: API Steam отдаёт новости игры
 # (в том числе официальные announcements) без Cloudflare.
+# fapi - официальный JSON-фид Epic (fortnite-api.com),
+# без ключа и без защиты: fortnite.com отдаёт 403 на
+# датацентровые IP, API - нет.
+# Русскоязычные источники идут первыми: их перевод не нужен,
+# лимит MyMemory остаётся на импортные новости.
 
 SOURCES = [
     {
@@ -191,9 +196,9 @@ SOURCES = [
     {
         "game": "fortnite",
         "version": "Fortnite",
-        "name": "Fortnite",
-        "url": "https://www.fortnite.com/news",
-        "kind": "html",
+        "name": "Fortnite (Epic)",
+        "url": "https://fortnite-api.com/v2/news",
+        "kind": "fapi",
         "official": True,
     },
     {
@@ -201,6 +206,14 @@ SOURCES = [
         "version": "War Thunder",
         "name": "War Thunder",
         "url": "https://warthunder.com/en/news",
+        "kind": "html",
+        "official": True,
+    },
+    {
+        "game": "war_thunder",
+        "version": "War Thunder",
+        "name": "War Thunder (СНГ)",
+        "url": "https://warthunder.ru/ru/news",
         "kind": "html",
         "official": True,
     },
@@ -246,7 +259,6 @@ SOURCES = [
         "kind": "rss",
         "official": True,
     },
-
 ]
 
 RUMOUR_SOURCES = [
@@ -1124,6 +1136,79 @@ def parse_steam(raw):
 
 
 # ============================================================
+# FORTNITE API (Epic news feed)
+# ============================================================
+
+def parse_fortnite_api(raw):
+    """
+    fortnite-api.com/v2/news: официальный игровой фид Epic
+    (BR / STW / Creative). JSON без ключа и без Cloudflare -
+    устойчив к датацентровым IP, в отличие от fortnite.com.
+
+    MOTD-записи (motds) исключены: их список содержит старые
+    «сообщения дня», а фильтр по дате к ним неприменим -
+    публиковали бы устаревший спам.
+    """
+    obj = json.loads(raw.decode("utf-8"))
+
+    if not isinstance(obj, dict):
+        return []
+
+    data = obj.get("data", {})
+
+    if not isinstance(data, dict):
+        return []
+
+    entries = []
+    seen_titles = set()
+
+    for section in data.values():
+        if not isinstance(section, dict):
+            continue
+
+        items = section.get("news")
+
+        if not isinstance(items, list):
+            continue
+
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+
+            title = clean_text(str(item.get("title", "")))
+            body = clean_text(str(item.get("body", "")))
+            image = str(item.get("image", ""))
+
+            if not title or not body:
+                continue
+
+            if title in seen_titles:
+                continue
+
+            seen_titles.add(title)
+
+            # Синтетический URL: у игрового фида нет
+            # постраничных ссылок, а дедупликации нужен
+            # уникальный адрес на каждую новость.
+            item_key = digest(title)[:12]
+
+            entries.append({
+                "title": title,
+                "url": (
+                    "https://www.fortnite.com/news"
+                    f"?item={item_key}"
+                ),
+                "description": body[:1500],
+                "published_ts": 0,
+                "image": (
+                    image if image.startswith("http") else ""
+                ),
+            })
+
+    return entries[:35]
+
+
+# ============================================================
 # HTML NEWS LISTING
 # ============================================================
 
@@ -1466,6 +1551,7 @@ def parse_html_listing(raw, base_url):
 
     return found[:35]
 
+
 # ============================================================
 # ARTICLE EXTRACTION
 # ============================================================
@@ -1703,6 +1789,9 @@ def get_entries(source):
 
         elif source["kind"] == "steam":
             entries = parse_steam(raw)
+
+        elif source["kind"] == "fapi":
+            entries = parse_fortnite_api(raw)
 
         else:
             entries = parse_html_listing(
@@ -2344,6 +2433,7 @@ def news_init():
         f"number_marker_migrated="
         f"{state.get('number_marker_migrated')}"
     )
+
 
 # ============================================================
 # ROBLOX PROMO CODES
