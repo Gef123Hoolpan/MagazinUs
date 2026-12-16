@@ -876,6 +876,7 @@ def translation_check(translated, provider):
     translated = clean_text(translated)
 
     if not translated:
+        print(f"{provider} rejected: empty result.")
         return None
 
     if contains_unsupported_script(translated):
@@ -957,6 +958,23 @@ def google_parse_list(raw):
         obj = json.loads(raw.decode("utf-8", errors="replace"))
     except Exception as error:
         print("Google translate parse error:", error)
+        return None
+
+    # Формат dict-chrome-ex и некоторых сборок:
+    # {"sentences": [{"trans": "...", "orig": "..."}], ...}
+    if isinstance(obj, dict):
+        sentences = obj.get("sentences")
+
+        if isinstance(sentences, list) and sentences:
+            parts = [
+                str(item.get("trans", ""))
+                for item in sentences
+                if isinstance(item, dict)
+            ]
+
+            return "".join(parts)
+
+        print("Google translate: unexpected response shape.")
         return None
 
     if not isinstance(obj, list) or not obj:
@@ -1050,20 +1068,59 @@ def google_alt_piece(text, state):
     )
 
 
+def google_host2_piece(text, state):
+    """
+    Резервный хост Google (translate.google.com) с тем же
+    форматом gtx: у разных хостов Google блоки датацентровых
+    IP не всегда совпадают.
+    """
+    query = urllib.parse.urlencode({
+        "client": "gtx",
+        "sl": "auto",
+        "tl": "ru",
+        "dt": "t",
+        "q": text,
+    })
+
+    url = (
+        "https://translate.google.com/"
+        "translate_a/single?"
+        + query
+    )
+
+    status, raw = request(
+        url,
+        timeout=20,
+        retries=1,
+        user_agent=BROWSER_USER_AGENT,
+    )
+
+    if status != 200:
+        print(f"Google translate host2 HTTP {status}")
+        return None
+
+    return translation_check(
+        google_parse_list(raw) or "",
+        "Google translate host2",
+    )
+
+
 def translate_piece(text, state):
     """
     Цепочка переводчиков: Яндекс -> Google (gtx) ->
-    Google (dict-chrome-ex) -> MyMemory (резерв
-    с дневным лимитом).
+    Google (dict-chrome-ex) -> Google (translate.google.com) ->
+    MyMemory (резерв с дневным лимитом).
     """
     for provider in (
         yandex_piece,
         google_gtx_piece,
         google_alt_piece,
+        google_host2_piece,
     ):
         result = provider(text, state)
 
         if result is not None:
+            print(f"Translated via {provider.__name__}.")
             return result
 
         time.sleep(0.3)
@@ -3300,7 +3357,10 @@ def deliver_pending_translations(state):
             )
 
             if not title_ru:
-                record["attempts"] = attempts + 1
+                # Переводчик недоступен - запись остаётся в
+                # очереди и будет переведена на следующем
+                # прогоне. Счётчик попыток не трогаем: он
+                # только для ошибок отправки в Discord.
                 keep[key] = record
                 continue
         else:
