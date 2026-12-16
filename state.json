@@ -2,12 +2,6 @@
   "last_number": 2,
   "last_date": "2026-12-15",
   "message_id": "1582438266534105263",
-  "shop": {
-    "date": "2026-12-16",
-    "forum_id": "1582450534122659972",
-    "last_number": 2,
-    "thread_id": "1582668014837301303"
-  },
   "translation_usage": {
     "date": "2026-12-16",
     "chars": 44994
@@ -59,7 +53,7 @@
     "3e7dc59a0400d3f3754da329c076ba4a0e563a02c22ecb49746920e72d379587",
     "40c686161f2565b5384a15806b4dfc902cf8e917717170810783b5c3b375b275",
     "34020f48cee0c7ab6e1cf3e175aedaeebf3f2ecf637950067fec3f985f747e8b",
-    "6cbf1fc9bf7b4e581eb86be59b98a2d82459e7ffc3bd2622fd6eb8a123d57b15",
+    "6cbf1fc9bf7b4e581eb86be59b98a2d82459e7ffc3bd2623fd6eb8a123d57b15",
     "bea85902f745050e405c2bac7521c71f97bf1dffdd607b4e14a747d96492be34",
     "91796f60d2429aefb7b990e4ba9188ef5e6c8b1c24aace3974f6281d4637af62",
     "6f6d93d79bd83cf014c53acfc4a999dba3b03bcc04da4fad390328bc6f6f111c",
@@ -80,7 +74,7 @@
     "6c0ffcf4c3268b0166c44f73238e88c3fc57be4752dab52012e9de75189ac9ad",
     "ff623748ef79a8430c468f8f09117587c1c39c217add99a1aecc078d2cea9c17",
     "6b77f182e40cdfd1f7f920ad8a65e1b76f41a7d87944122f14561c6c178e1250",
-    "208dd617ae2eb70153adc07323aa77a218681ba4c48cedc955001ce4d2c7b1f8",
+    "208dd617ae2eb70153adc07323aa77a218681ba4c48ced955001ce4d2c7b1f8",
     "8229c028982a7c7ed1d8f96f950118c9e03f5535bf0b5e378ad9e9f7486b8054",
     "ebf85414d8b3d9ab40abaa70afc23434b502156abe0aa87ce93408d4cd09bdbc",
     "33bde556eff0199c8a54552f0aa64213ebf7e06b3f11de3e472290c25f6a554b",
@@ -139,96 +133,6 @@
     "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1",
     "01c21ee9fbc1ec5a81f8edcbe1efc97c21d3776e63c56e94ac0a6c9ce0eb3a72"
   ],
-  "translation_failures": {
-    "91796f60d2429aefb7b990e4ba9188ef5e6c8b1c24aace3974f6281d4637af62": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "6f6d93d79bd83cf014c53acfc4a999dba3b03bcc04da4fad390328bc6f6f111c": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "bc4ff7f70f453aee2ce744c6eea1d77757e35060338a208bdb36894b9eaaf19d": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "d341aea7f6ed700416b80291b4c4430abebd98ff2df4ecd22f27136ae2291a93": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "8f0adc945d7f06bb222885dc840a9489faae1e15c6f9d399361263d8db14e94a": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "40e0642ddea47fcd37ef71fe91e45f9be302053a726b79a59a8b9f3c335bfaea": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "cc751b3d67ba1f5b85cf86162b320bd7926434ef75ffce8122105d4cc0feb1af": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "2e4291b689705ca8db9d49c9fa1729e88237b1d4e8caee3b853c429ff7cbbdbb": {
-      "runs": 2,
-      "date": "2026-12-16"
-    },
-    "a16a8b82c58fc309eeeff6342049c69324101bb5c834c5b55526e9e11beeb477": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "fd0b3dd928775683a6f86b6701635b44084e6aebd0f2f8b586da7505d2d2ec50": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "7bfd0fee6ce26caaa9cbb46195913183a8760e26cc353ed1d96d5665b89d9747": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "ef000d6f1b76d84300e99bd833c7dd35073f8ccb9500e718060c4e9b5017df4c": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "b8260b5b88c9aac333028e442753ea3c9bc285cac4460a7881416049812eedd4": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "a543010c191d16b8900cee83c89bb5404ed7f7716c836ea7a9305dfa975a1c0b": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "8079840886225b745e0456892e03d1961c1dd6fe441a860e125a9319f42ca536": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "52c23bee57bee7117aff8d9727cd30c1e49318e9ed0f1881af3ec94115bf4d05": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "534e9993cf360a44dfc4115824cb3fda3bb7bf55b41699199c4c2bcee5518adc": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "0f0cd5eb7d4b6058f328e16d6f9b0c089a4815b13f53fd76b3e005ec8f0fb6d8": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "d8ab71f98271e88cdf9187465d3d054084fb25a069ef512b0e1715896ad38190": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "48a652a6d77a276affc5fdbfb02ff5fc9637416a077b04a26e1e9e8b7680d9c8": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "4297d429c287dd1780afe9d288568c5c931cea49fa058900620616b260a355e4": {
-      "runs": 1,
-      "date": "2026-12-16"
-    },
-    "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1": {
-      "runs": 1,
-      "date": "2026-12-16"
-    }
-  },
   "recent_titles": [
     [
       "lesta",
@@ -544,5 +448,6 @@
     "ad7e75466c50cf656e71e5b139ce6549ec15b200df08a0426d54ddcbda75f863": "Spectre 35 представляет самолет F-35 Lightning II для всех стран, кроме СССР и Китая, которые получают Су-35С и J-35 соответственно! Эти современные самолеты обладают превосходными летными характеристиками и передовым вооружением класса «воздух-воздух», а F-35 и J-35 обладают возможностями малозаметности, что делает их величайшими соперниками в реактивных сражениях высшего уровня. Для любителей танков добавлено множество новой брони и техники, в том числе M1134, VN20 и C1 Hitfact Mk.2.",
     "e794733f83db43770d37cd9277846ca1b78d34fd4b3ec2f0f550e3fb482ee50d": "Встречайте большое обновление «Спектр 35»!",
     "d476dd51290ee90c09eeb7586ff81eca1cc2e9a7f1ad96b53329446d736de29e": "Честная игра: декабрь 2026 г."
-  }
+  },
+  "translation_failures": {}
 }
