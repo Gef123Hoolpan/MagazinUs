@@ -469,86 +469,6 @@
   ],
   "posted_codes": {},
   "pending_translation": {
-    "a16a8b82c58fc309eeeff6342049c69324101bb5c834c5b55526e9e11beeb477": {
-      "thread_id": "1582759701827817616",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://www.fortnite.com/news?item=dd820290d131",
-      "title_orig": "A New Era Begins Now",
-      "description_orig": "",
-      "title_ru_done": false,
-      "attempts": 0
-    },
-    "fd0b3dd928775683a6f86b6701635b44084e6aebd0f2f8b586da7505d2d2ec50": {
-      "thread_id": "1582759708287307928",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://www.fortnite.com/news?item=eba56b78e6f7",
-      "title_orig": "The Mask is Off",
-      "description_orig": "A familiar face delivers an exclusive look at Marvel Studios’ Avengers: Doomsday – and Doom’s plans for Reload, coming December 17.",
-      "title_ru_done": false,
-      "attempts": 0
-    },
-    "f540356dde95e207b8e408e866a5a11b663a325aef35629e3e71c691ee29cc66": {
-      "thread_id": "1582759714477965557",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://www.fortnite.com/news?item=beb1f92f45f0",
-      "title_orig": "Winterfest Returns December 17",
-      "description_orig": "Prepare for festive fun and mischievous merriment when Winterfest kicks off December 17! Mark the date and get ready to unwrap gifts through January 8.",
-      "title_ru_done": false,
-      "attempts": 0
-    },
-    "ef000d6f1b76d84300e99bd833c7dd35073f8ccb9500e718060c4e9b5017df4c": {
-      "thread_id": "1582759720480018534",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://www.fortnite.com/news?item=c25c29260193",
-      "title_orig": "Win to Become an Infinite",
-      "description_orig": "Welcome to the next era! Lock in a Victory to become an Infinite, then invade an ongoing match with the same loadout and slightly increased shields. Every win raises the Infinite level, and taking a break between matches is always okay: the Run picks up right where it left off.",
-      "title_ru_done": false,
-      "attempts": 0
-    },
-    "b8260b5b88c9aac333028e442753ea3c9bc285cac4460a7881416049812eedd4": {
-      "thread_id": "1582759726230544495",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://www.fortnite.com/news?item=0d0fb5a28fa7",
-      "title_orig": "The Hammer Is Down",
-      "description_orig": "",
-      "title_ru_done": false,
-      "attempts": 0
-    },
-    "a543010c191d16b8900cee83c89bb5404ed7f7716c836ea7a9305dfa975a1c0b": {
-      "thread_id": "1582759732995694693",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://www.fortnite.com/news?item=6e18a84edf5a",
-      "title_orig": "Message of the day update",
-      "description_orig": "Commanders, we've moved the Save the World message of the day to appear when you first log into Fortnite!",
-      "title_ru_done": false,
-      "attempts": 0
-    },
-    "8079840886225b745e0456892e03d1961c1dd6fe441a860e125a9319f42ca536": {
-      "thread_id": "1582759770065084511",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1852363463723805",
-      "title_orig": "Meet the “Spectre 35” Major Update!",
-      "description_orig": "Spectre 35 introduces the F-35 Lightning II jet for all nations aside from the USSR and China, who get the Su-35S and J-35 respectively! These modern jets feature excellent flight performance and advanced air-to-air weaponry, while the F-35 and J-35 feature stealth capabilities, making them supreme contenders in top-tier jet battles. For tank fans, a variety of new armor and vehicles have been added, including the M1134, VN20, and C1 Hitfact Mk.2.",
-      "title_ru_done": false,
-      "attempts": 0
-    },
-    "52c23bee57bee7117aff8d9727cd30c1e49318e9ed0f1881af3ec94115bf4d05": {
-      "thread_id": "1582759782883008644",
-      "date": "2026-12-15",
-      "kind": "news",
-      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137134235",
-      "title_orig": "Fair Play: December 2026",
-      "description_orig": "",
-      "title_ru_done": false,
-      "attempts": 0
-    },
     "534e9993cf360a44dfc4115824cb3fda3bb7bf55b41699199c4c2bcee5518adc": {
       "thread_id": "1582759792558997627",
       "date": "2026-12-15",
@@ -609,5 +529,20 @@
       "title_ru_done": false,
       "attempts": 0
     }
+  },
+  "translation_cache": {
+    "dd820290d131949e9f0e4eaa33e41062d49f73116fc255504e0cc8f61399bdf1": "Новая эра начинается сейчас",
+    "661415a6f70d8bc161e78928897a4ada4802ffe577a0af570f6098f9c563b725": "Знакомое лицо представляет эксклюзивный взгляд на «Мстители: Судный день» от Marvel Studios и планы Doom на «Перезагрузку», которая выйдет 17 декабря.",
+    "eba56b78e6f71ee8f1b57734f398aa3a9dbce041bc4d71fb3f2dd3e9e5bad7ea": "Маска выключена",
+    "597caae85f390467320d0b33cfce52672d7d66d5c85c65dcd031bc08ba4230f1": "Приготовьтесь к праздничному веселью и озорному веселью, когда Зимний фестиваль стартует 17 декабря! Отметьте дату и будьте готовы разворачивать подарки до 8 января.",
+    "beb1f92f45f07ea34ae51585ef2cc40e7df1eabbcfb095bc0675518e152bd740": "Зимний фестиваль возвращается 17 декабря",
+    "84dfd11027b1131714702654aad391997deb975526cdea929e1b1e25dd416d29": "Добро пожаловать в следующую эпоху! Зафиксируйте победу, чтобы стать Бесконечным, а затем вторгайтесь в текущий матч с тем же снаряжением и немного увеличенными щитами. Каждая победа повышает уровень Infinite, и сделать перерыв между матчами всегда можно: забег начинается с того места, где он остановился.",
+    "c25c292601936cf5c8aa6d33ff2159818eb1a0ef2f1d075c90b1192c18096f07": "Победи, чтобы стать бесконечным",
+    "0d0fb5a28fa71578755e157932e8da4f88a3a0365b51fe2419be3dd6587ed377": "Молот опущен",
+    "a80049e2173d055f978628fef881234cc96f7fc9bf33294f346d64c773fd2cdb": "Командиры, мы переместили сообщение дня «Сражение с Бурей» так, чтобы оно появлялось при первом входе в Fortnite!",
+    "6e18a84edf5aaca967115f2a6581074d4a12d4d71b8ff94a3a0166ba30201616": "Обновление сообщения дня",
+    "ad7e75466c50cf656e71e5b139ce6549ec15b200df08a0426d54ddcbda75f863": "Spectre 35 представляет самолет F-35 Lightning II для всех стран, кроме СССР и Китая, которые получают Су-35С и J-35 соответственно! Эти современные самолеты обладают превосходными летными характеристиками и передовым вооружением класса «воздух-воздух», а F-35 и J-35 обладают возможностями малозаметности, что делает их величайшими соперниками в реактивных сражениях высшего уровня. Для любителей танков добавлено множество новой брони и техники, в том числе M1134, VN20 и C1 Hitfact Mk.2.",
+    "e794733f83db43770d37cd9277846ca1b78d34fd4b3ec2f0f550e3fb482ee50d": "Встречайте большое обновление «Спектр 35»!",
+    "d476dd51290ee90c09eeb7586ff81eca1cc2e9a7f1ad96b53329446d736de29e": "Честная игра: декабрь 2026 г."
   }
 }
