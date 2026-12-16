@@ -2908,3 +2908,204 @@ def news_init():
         f"number_marker_migrated="
         f"{state.get('number_marker_migrated')}"
     )
+# ============================================================
+# FORTNITE SHOP
+# ============================================================
+
+SHOP_API_URL = "https://fortnite-api.com/v2/shop?language=ru"
+SHOP_URL = "https://www.fortnite.com/item-shop"
+
+
+def run_shop():
+    """
+    Ежедневная сводка магазина Fortnite по официальному фиду
+    Epic (fortnite-api.com, русские названия). Один раз в сутки.
+    """
+    state = load_state()
+
+    if state.get("shop_posted") == today():
+        print("Shop already posted today. Skipping.")
+        return
+
+    status, raw = request(SHOP_API_URL, timeout=30, retries=2)
+
+    if status != 200 or not raw:
+        print(f"Shop source unavailable: HTTP {status}")
+        return
+
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+
+    except ValueError as error:
+        print(f"Shop JSON parse error: {error}")
+        return
+
+    data = obj.get("data", {})
+
+    if not isinstance(data, dict):
+        return
+
+    entries = data.get("entries", [])
+
+    if not isinstance(entries, list) or not entries:
+        print("Shop feed is empty.")
+        return
+
+    bundles = []
+    seen_bundle_names = set()
+    singles = 0
+    prices = []
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+
+        try:
+            price = int(entry.get("finalPrice", 0))
+
+        except (TypeError, ValueError):
+            price = 0
+
+        bundle = entry.get("bundle")
+
+        if isinstance(bundle, dict) and bundle.get("name"):
+            name = clean_text(str(bundle["name"]))
+
+            if name and name not in seen_bundle_names:
+                seen_bundle_names.add(name)
+
+                image = ""
+
+                if isinstance(
+                    bundle.get("image"),
+                    str
+                ) and bundle["image"].startswith("http"):
+                    image = bundle["image"]
+
+                item = entry.get("item", {})
+
+                if not image and isinstance(item, dict):
+                    images = item.get("images", {})
+
+                    if isinstance(images, dict):
+                        candidate = (
+                            images.get("featured")
+                            or images.get("icon")
+                            or ""
+                        )
+
+                        if candidate.startswith("http"):
+                            image = candidate
+
+                bundles.append({
+                    "name": name,
+                    "price": price,
+                    "image": image,
+                })
+
+            continue
+
+        if price > 0:
+            singles += 1
+            prices.append(price)
+
+    lines = []
+
+    if bundles:
+        lines.append("**Наборы и бандлы:**")
+        lines.append("")
+
+        for bundle in bundles[:12]:
+            lines.append(
+                f"• {bundle['name']} — {bundle['price']} в-баксов"
+            )
+
+        if len(bundles) > 12:
+            lines.append(
+                f"• …и ещё {len(bundles) - 12} наборов"
+            )
+
+        lines.append("")
+
+    if prices:
+        lines.append(
+            f"Одиночных предметов: {singles}. "
+            f"Цены: от {min(prices)} до {max(prices)} в-баксов."
+        )
+
+    embed = {
+        "title": "🛒 Магазин Fortnite на сегодня",
+        "url": SHOP_URL,
+        "description": "\n".join(lines)[:3900],
+        "color": 0x9B59B6,
+        "footer": {
+            "text": f"Обновлено: {data.get('date', today())}"
+        },
+    }
+
+    if bundles and bundles[0]["image"]:
+        embed["image"] = {"url": bundles[0]["image"]}
+
+    discord(
+        "POST",
+        f"/channels/{FORUM_ID}/threads",
+        {
+            "name": "🛒 Магазин Fortnite на сегодня",
+            "auto_archive_duration": 1440,
+            "message": {
+                "content": (
+                    f"<@&{FORTNITE_ROLE_ID}>"
+                ),
+                "embeds": [embed],
+                "allowed_mentions": {"parse": ["roles"]},
+            },
+            "applied_tags": [
+                GAME_TAGS["fortnite"],
+                TYPE_TAGS["shop"],
+            ],
+        },
+    )
+
+    state["shop_posted"] = today()
+    save_state(state)
+
+    print(
+        f"Shop summary published. "
+        f"Bundles: {len(bundles)}, singles: {singles}."
+    )
+
+
+# ============================================================
+# ENTRY POINT
+# ============================================================
+
+def main():
+    import sys
+
+    mode = (
+        sys.argv[1].strip().lower()
+        if len(sys.argv) > 1
+        else "news"
+    )
+
+    if mode == "news":
+        run_news()
+
+    elif mode == "news-init":
+        news_init()
+
+    elif mode == "shop":
+        run_shop()
+
+    elif mode == "codes":
+        run_codes()
+
+    else:
+        raise SystemExit(
+            f"Unknown mode: {mode!r}. "
+            "Use news | news-init | shop | codes."
+        )
+
+
+if __name__ == "__main__":
+    main()
