@@ -87,8 +87,16 @@ SCRAPE_USER_AGENT = (
     "+https://github.com/Gef123Hoolpan/fortnite-shop-bot)"
 )
 
-# Дневной лимит для резерва MyMemory: основной
-# переводчик - Google (без ключей и лимитов).
+# Полноценный браузерный UA - только для запросов к
+# переводчикам: ботовые UA они режут почти сразу.
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+
+# Дневной лимит для резерва MyMemory: основные
+# переводчики - Яндекс и Google (без ключей и лимитов).
 TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
 DESCRIPTION_TRANSLATE_LIMIT = 1400
@@ -376,12 +384,16 @@ def request(
     discord_auth=False,
     timeout=25,
     retries=REQUEST_RETRIES,
+    user_agent=None,
 ):
     headers = {
         "User-Agent": (
-            DISCORD_USER_AGENT
-            if discord_auth
-            else SCRAPE_USER_AGENT
+            user_agent
+            or (
+                DISCORD_USER_AGENT
+                if discord_auth
+                else SCRAPE_USER_AGENT
+            )
         ),
         "Accept": (
             "application/json, application/xml, "
@@ -855,58 +867,91 @@ def chunks_by_utf8(
     return result or [text]
 
 
+def translation_check(translated, provider):
+    """
+    Общая валидация результата перевода. Возвращает чистый
+    текст или None - вызывающий код идёт к следующему
+    переводчику цепочки.
+    """
+    translated = clean_text(translated)
 
-# Браузерный User-Agent для Google: с ботовым UA дата-центровые
-# IP получают 429 почти сразу.
-GOOGLE_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/131.0.0.0 Safari/537.36"
-)
+    if not translated:
+        return None
 
-# Пауза между обращениями к Google: снижает частоту 429.
-_TRANSLATE_LAST_CALL = [0.0]
+    if contains_unsupported_script(translated):
+        print(f"{provider} rejected: CJK characters detected.")
+        return None
 
+    if is_mostly_english(translated):
+        print(
+            f"{provider} rejected: result is still mostly English."
+        )
+        return None
 
-def translate_pace():
-    """Не отправляет запросы к Google чаще, чем раз в 0.5 с."""
-    now = time.time()
-    wait = 0.5 - (now - _TRANSLATE_LAST_CALL[0])
+    if not is_valid_russian_result(translated):
+        print(f"{provider} rejected: result is not valid Russian.")
+        return None
 
-    if wait > 0:
-        time.sleep(wait)
-
-    _TRANSLATE_LAST_CALL[0] = time.time()
+    return translated
 
 
-def google_request(url):
-    """GET с браузерным UA и вежливой обработкой ошибок."""
-    translate_pace()
+def yandex_piece(text, state):
+    """
+    Яндекс.Переводчик: неофициальный веб-эндпоинт
+    (translate.yandex.net), тот же, что использует
+    translate.yandex.com. Без ключей и дневных лимитов,
+    дружелюбен к датацентровым IP. Первый в цепочке.
+    """
+    query = urllib.parse.urlencode({
+        "srv": "tr-text",
+        "lang": "en-ru",
+        "format": "text",
+        "text": text,
+    })
 
-    headers = {
-        "User-Agent": GOOGLE_USER_AGENT,
-        "Accept": "*/*",
-        "Accept-Language": "en-US,en;q=0.9",
-    }
+    url = (
+        "https://translate.yandex.net/"
+        "api/v1/tr.json/translate?"
+        + query
+    )
 
-    req = urllib.request.Request(url, headers=headers)
+    status, raw = request(
+        url,
+        timeout=20,
+        retries=1,
+        user_agent=BROWSER_USER_AGENT,
+    )
+
+    if status != 200:
+        print(f"Yandex translate HTTP {status}")
+        return None
 
     try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            return response.status, response.read()
+        obj = json.loads(raw.decode("utf-8", errors="replace"))
+    except Exception as error:
+        print("Yandex translate parse error:", error)
+        return None
 
-    except urllib.error.HTTPError as error:
-        return error.code, error.read()
+    if not isinstance(obj, dict):
+        print("Yandex translate: unexpected response shape.")
+        return None
 
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        print("Google network error:", error)
-        return 0, b""
+    text_list = obj.get("text")
+
+    if not isinstance(text_list, list) or not text_list:
+        print("Yandex translate: unexpected response shape.")
+        return None
+
+    return translation_check(
+        "".join(str(item) for item in text_list),
+        "Yandex translate",
+    )
 
 
-def google_extract_text(raw):
+def google_parse_list(raw):
     """
-    Достаёт русский текст из ответа любого из форматов:
-    {"sentences": [{"trans": "..."}]} и [[[seg, ...], ...]].
+    Разбор ответа Google формата [[["перевод","оригинал"],...], ...].
+    Возвращает склеенный текст или None.
     """
     try:
         obj = json.loads(raw.decode("utf-8", errors="replace"))
@@ -914,90 +959,29 @@ def google_extract_text(raw):
         print("Google translate parse error:", error)
         return None
 
+    if not isinstance(obj, list) or not obj:
+        print("Google translate: unexpected response shape.")
+        return None
+
+    segments = obj[0]
+
+    if not isinstance(segments, list):
+        print("Google translate: unexpected response shape.")
+        return None
+
     parts = []
 
-    if isinstance(obj, dict):
-        sentences = obj.get("sentences")
+    for segment in segments:
+        if isinstance(segment, list) and segment:
+            parts.append(str(segment[0]))
 
-        if isinstance(sentences, list):
-            for sentence in sentences:
-                if isinstance(sentence, dict):
-                    parts.append(str(sentence.get("trans", "")))
-
-    elif isinstance(obj, list) and obj:
-        first = obj[0]
-
-        if isinstance(first, list):
-            for segment in first:
-                if isinstance(segment, list) and segment:
-                    value = segment[0]
-
-                    if isinstance(value, str):
-                        parts.append(value)
-                    elif isinstance(value, list) and value:
-                        parts.append(str(value[0]))
-
-        # запасной проход: ответ уже является плоским
-        # списком сегментов
-        if not parts:
-            for segment in obj:
-                if isinstance(segment, list) and segment:
-                    value = segment[0]
-
-                    if isinstance(value, str):
-                        parts.append(value)
-
-        if isinstance(first, str):
-            parts.append(first)
-
-    translated = clean_text("".join(parts))
-
-    return translated or None
+    return "".join(parts)
 
 
-def translate_google_endpoint(url, label):
-    status, raw = google_request(url)
-
-    if status == 429:
-        print(f"{label}: rate limited (429).")
-        return None
-
-    if status != 200:
-        print(f"{label}: HTTP {status}")
-        return None
-
-    if not raw:
-        print(f"{label}: empty response.")
-        return None
-
-    translated = google_extract_text(raw)
-
-    if not translated:
-        print(f"{label}: unexpected response shape.")
-        return None
-
-    if contains_unsupported_script(translated):
-        print(f"{label} rejected: CJK characters detected.")
-        return None
-
-    if is_mostly_english(translated):
-        print(f"{label} rejected: result is still mostly English.")
-        return None
-
-    if not is_valid_russian_result(translated):
-        print(f"{label} rejected: result is not valid Russian.")
-        return None
-
-    return translated
-
-
-def translate_google_piece(text, state):
+def google_gtx_piece(text, state):
     """
-    Автоматический переводчик без ключей и дневных лимитов.
-    Цепочка: основной Google-эндпоинт (gtx), затем
-    альтернативный клиентский (dict-chrome-ex). При любой
-    ошибке возвращает None - вызывающий код переключается
-    на MyMemory (резерв).
+    Публичный эндпоинт Google Translate (клиент gtx).
+    Второй в цепочке.
     """
     query = urllib.parse.urlencode({
         "client": "gtx",
@@ -1007,40 +991,82 @@ def translate_google_piece(text, state):
         "q": text,
     })
 
-    result = translate_google_endpoint(
+    url = (
         "https://translate.googleapis.com/"
-        "translate_a/single?" + query,
+        "translate_a/single?"
+        + query
+    )
+
+    status, raw = request(
+        url,
+        timeout=20,
+        retries=1,
+        user_agent=BROWSER_USER_AGENT,
+    )
+
+    if status != 200:
+        print(f"Google translate HTTP {status}")
+        return None
+
+    return translation_check(
+        google_parse_list(raw) or "",
         "Google translate",
     )
 
-    if result is not None:
-        return result
 
-    query_alt = urllib.parse.urlencode({
+def google_alt_piece(text, state):
+    """
+    Альтернативный эндпоинт Google (client=dict-chrome-ex):
+    датацентровые IP ограничивает реже. Третий в цепочке.
+    """
+    query = urllib.parse.urlencode({
         "client": "dict-chrome-ex",
         "sl": "auto",
         "tl": "ru",
+        "dt": "t",
         "q": text,
     })
 
-    result = translate_google_endpoint(
+    url = (
         "https://clients5.google.com/"
-        "translate_a/single?" + query_alt,
-        "Google translate alt",
+        "translate_a/single?"
+        + query
     )
 
-    return result
+    status, raw = request(
+        url,
+        timeout=20,
+        retries=1,
+        user_agent=BROWSER_USER_AGENT,
+    )
+
+    if status != 200:
+        print(f"Google translate alt HTTP {status}")
+        return None
+
+    return translation_check(
+        google_parse_list(raw) or "",
+        "Google translate alt",
+    )
 
 
 def translate_piece(text, state):
     """
-    Сначала автоматический Google-переводчик; при сбое -
-    MyMemory с дневным лимитом (резерв).
+    Цепочка переводчиков: Яндекс -> Google (gtx) ->
+    Google (dict-chrome-ex) -> MyMemory (резерв
+    с дневным лимитом).
     """
-    result = translate_google_piece(text, state)
+    for provider in (
+        yandex_piece,
+        google_gtx_piece,
+        google_alt_piece,
+    ):
+        result = provider(text, state)
 
-    if result is not None:
-        return result
+        if result is not None:
+            return result
+
+        time.sleep(0.3)
 
     if not MYMEMORY_EMAIL:
         return None
@@ -1163,7 +1189,7 @@ def translate(text, state):
             return None
 
         parts.append(result)
-        time.sleep(0.12)
+        time.sleep(0.35)
 
     translated = " ".join(
         item.strip() for item in parts
