@@ -9,6 +9,7 @@ Discord Game News Bot
     python bot.py news-init   - пометить текущие новости как просмотренные (без публикации)
     python bot.py shop        - магазин Fortnite
     python bot.py codes       - промокоды Roblox, «Мира танков» и Tanks Blitz
+    python bot.py purge       - удалить все треды форума, созданные ботом
 """
 
 import os
@@ -100,7 +101,7 @@ BROWSER_USER_AGENT = (
 TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
 DESCRIPTION_TRANSLATE_LIMIT = 1400
-MAX_POSTS_PER_RUN = 30
+MAX_POSTS_PER_RUN = 500
 
 # Сколько хэшей seen держим в state.json. Старое всё равно
 # отсекается фильтром свежести, балласт не нужен.
@@ -960,23 +961,6 @@ def google_parse_list(raw):
         print("Google translate parse error:", error)
         return None
 
-    # Формат dict-chrome-ex и некоторых сборок:
-    # {"sentences": [{"trans": "...", "orig": "..."}], ...}
-    if isinstance(obj, dict):
-        sentences = obj.get("sentences")
-
-        if isinstance(sentences, list) and sentences:
-            parts = [
-                str(item.get("trans", ""))
-                for item in sentences
-                if isinstance(item, dict)
-            ]
-
-            return "".join(parts)
-
-        print("Google translate: unexpected response shape.")
-        return None
-
     if not isinstance(obj, list) or not obj:
         print("Google translate: unexpected response shape.")
         return None
@@ -1068,11 +1052,11 @@ def google_alt_piece(text, state):
     )
 
 
-def google_host2_piece(text, state):
+def google_alt2_piece(text, state):
     """
-    Резервный хост Google (translate.google.com) с тем же
-    форматом gtx: у разных хостов Google блоки датацентровых
-    IP не всегда совпадают.
+    Второй альтернативный эндпоинт Google: тот же gtx,
+    но хост translate.google.com. Блокировки датацентровых IP
+    у хостов Google не всегда совпадают. Четвёртый в цепочке.
     """
     query = urllib.parse.urlencode({
         "client": "gtx",
@@ -1096,31 +1080,34 @@ def google_host2_piece(text, state):
     )
 
     if status != 200:
-        print(f"Google translate host2 HTTP {status}")
+        print(f"Google translate alt2 HTTP {status}")
         return None
 
     return translation_check(
         google_parse_list(raw) or "",
-        "Google translate host2",
+        "Google translate alt2",
     )
 
 
 def translate_piece(text, state):
     """
     Цепочка переводчиков: Яндекс -> Google (gtx) ->
-    Google (dict-chrome-ex) -> Google (translate.google.com) ->
-    MyMemory (резерв с дневным лимитом).
+    Google (dict-chrome-ex) -> MyMemory (резерв
+    с дневным лимитом).
     """
-    for provider in (
-        yandex_piece,
-        google_gtx_piece,
-        google_alt_piece,
-        google_host2_piece,
+    for provider, name in (
+        (yandex_piece, "yandex"),
+        (google_gtx_piece, "google_gtx"),
+        (google_alt_piece, "google_alt"),
+        (google_alt2_piece, "google_alt2"),
     ):
         result = provider(text, state)
 
         if result is not None:
-            print(f"Translated via {provider.__name__}.")
+            print(
+                f"Translated via {name} "
+                f"({len(result)} chars)."
+            )
             return result
 
         time.sleep(0.3)
@@ -3202,7 +3189,7 @@ CODE_STOPWORDS = {
 
 
 
-PENDING_DELIVER_PER_RUN = 8
+PENDING_DELIVER_PER_RUN = 100
 
 
 def publish_original_language_post(
@@ -3357,10 +3344,10 @@ def deliver_pending_translations(state):
             )
 
             if not title_ru:
-                # Переводчик недоступен - запись остаётся в
-                # очереди и будет переведена на следующем
-                # прогоне. Счётчик попыток не трогаем: он
-                # только для ошибок отправки в Discord.
+                # Перевод недоступен (переводчики заблокированы)
+                # - попытка не сжигается, запись ждёт следующего
+                # прогона. Счётчик растёт только при ошибках
+                # доставки в Discord.
                 keep[key] = record
                 continue
         else:
@@ -4442,6 +4429,80 @@ def run_codes():
 # ENTRY POINT
 # ============================================================
 
+
+def purge_forum():
+    """
+    Очистка форума: удаляет все треды, созданные ботом
+    (owner_id совпадает с ID бота), в активных и архивных
+    разделах форума FORUM_ID. Используется перед полным
+    сбросом state, чтобы новые посты не дублировались
+    со старыми. Удаляет по одному с паузами: Discord
+    не прощает очередей DELETE без задержек.
+    """
+    bot_id = get_bot_id()
+    print(f"Purge: bot id {bot_id}. Collecting threads...")
+
+    threads = []
+
+    data = discord(
+        "GET",
+        f"/channels/{FORUM_ID}/threads/active",
+    )
+
+    threads.extend(data.get("threads", []))
+
+    has_more = True
+    before = None
+
+    while has_more:
+        path = f"/channels/{FORUM_ID}/threads/archived"
+
+        if before:
+            path += f"?before={before}"
+
+        data = discord("GET", path)
+        batch = data.get("threads", [])
+        threads.extend(batch)
+
+        has_more = bool(data.get("has_more")) and batch
+
+        if batch:
+            before = batch[-1].get("archive_timestamp")
+
+    owned = [
+        thread for thread in threads
+        if str(thread.get("owner_id", "")) == bot_id
+    ]
+
+    print(
+        f"Purge: {len(threads)} threads found, "
+        f"{len(owned)} owned by bot."
+    )
+
+    deleted = 0
+    failed = 0
+
+    for thread in owned:
+        try:
+            discord(
+                "DELETE",
+                f"/channels/{thread['id']}",
+            )
+
+            deleted += 1
+            print(f"Purge: deleted {thread['id']}")
+
+        except Exception as error:
+            failed += 1
+            print(f"Purge: failed {thread['id']}: {error}")
+
+        time.sleep(0.5)
+
+    print(
+        f"Purge finished. Deleted: {deleted}, failed: {failed}."
+    )
+
+
 def main():
     import sys
 
@@ -4463,10 +4524,13 @@ def main():
     elif mode == "codes":
         run_codes()
 
+    elif mode == "purge":
+        purge_forum()
+
     else:
         raise SystemExit(
             f"Unknown mode: {mode!r}. "
-            "Use news | news-init | shop | codes."
+            "Use news | news-init | shop | codes | purge."
         )
 
 
