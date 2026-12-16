@@ -2787,6 +2787,22 @@ def publish_post(source, entry, kind, state):
         return "unsupported"
 
     if title_ru is None:
+        if (
+            usage_counter(state).get("chars", 0)
+            >= TRANSLATION_DAILY_LIMIT - 1000
+        ):
+            return publish_original_language_post(
+                source,
+                entry,
+                kind,
+                state,
+                title_source,
+                title_source,
+                description_source,
+                image,
+                False,
+            )
+
         print(
             "Title translation failed; item left unseen:",
             entry["url"]
@@ -2800,6 +2816,22 @@ def publish_post(source, entry, kind, state):
         )
 
         if description_ru is None:
+            if (
+                usage_counter(state).get("chars", 0)
+                >= TRANSLATION_DAILY_LIMIT - 1000
+            ):
+                return publish_original_language_post(
+                    source,
+                    entry,
+                    kind,
+                    state,
+                    title_ru,
+                    title_source,
+                    description_source,
+                    image,
+                    True,
+                )
+
             print(
                 "Description translation failed; item left unseen:",
                 entry["url"]
@@ -2898,6 +2930,210 @@ CODE_STOPWORDS = {
 }
 
 
+
+PENDING_DELIVER_PER_RUN = 8
+
+
+def publish_original_language_post(
+    source,
+    entry,
+    kind,
+    state,
+    title_text,
+    title_orig,
+    description_source,
+    image,
+    title_ru_done,
+):
+    """
+    Лимит переводчика исчерпан: пост выходит на языке
+    оригинала, русский перевод доставляется в этот же
+    тред на следующем прогоне.
+    """
+    key = digest(source["game"] + "|" + entry.get("url", ""))
+
+    note = (
+        "🌐 Публикация на языке оригинала: дневной лимит "
+        "переводчика исчерпан. Русский перевод появится "
+        "в этом треде при следующем прогоне."
+    )
+
+    body = clean_text(description_source or "")[:3400]
+
+    if body:
+        body = body + "\n\n" + note
+    else:
+        body = note
+
+    embed = {
+        "title": title_text[:250],
+        "url": entry.get("url", ""),
+        "description": body[:4096],
+        "color": KIND_COLORS.get(kind, KIND_COLORS["news"]),
+        "footer": {
+            "text": (
+                f"{source['name']} • {source['version']} • "
+                f"{KIND_LABEL.get(kind, 'Новость')} • перевод ожидается"
+            )[:250]
+        },
+    }
+
+    if image:
+        embed["image"] = {"url": image}
+
+    response = discord(
+        "POST",
+        f"/channels/{FORUM_ID}/threads",
+        {
+            "name": (
+                f"{KIND_EMOJI[kind]} {source['version']}: "
+                f"{title_text}"
+            )[:100],
+            "auto_archive_duration": 1440,
+            "message": {
+                "content": "",
+                "embeds": [embed],
+                "allowed_mentions": {"parse": []},
+            },
+            "applied_tags": [
+                GAME_TAGS[source["game"]],
+                TYPE_TAGS[kind],
+            ],
+        },
+    )
+
+    thread_id = response.get("id", "")
+
+    if thread_id:
+        pending = state.get("pending_translation")
+
+        if not isinstance(pending, dict):
+            pending = {}
+            state["pending_translation"] = pending
+
+        pending[key] = {
+            "thread_id": thread_id,
+            "date": today(),
+            "kind": kind,
+            "url": entry.get("url", ""),
+            "title_orig": title_orig[:250],
+            "description_orig": (
+                description_source or ""
+            )[:DESCRIPTION_TRANSLATE_LIMIT],
+            "title_ru_done": bool(title_ru_done),
+            "attempts": 0,
+        }
+
+    print(
+        "Published in original language (translation pending):",
+        entry.get("url")
+    )
+
+    return True
+
+
+def deliver_pending_translations(state):
+    """
+    Доставляет русские переводы в треды, опубликованные
+    на языке оригинала в предыдущие прогоны.
+    """
+    pending = state.get("pending_translation")
+
+    if not isinstance(pending, dict) or not pending:
+        return
+
+    keep = {}
+    delivered = 0
+
+    for key, record in pending.items():
+        if not isinstance(record, dict):
+            continue
+
+        if not record.get("thread_id"):
+            continue
+
+        # Сегодняшние публикации ждут завтрашнего дня:
+        # лимит ещё не обновился.
+        if record.get("date") == today():
+            keep[key] = record
+            continue
+
+        attempts = int(record.get("attempts", 0))
+
+        if attempts >= 3:
+            continue
+
+        if delivered >= PENDING_DELIVER_PER_RUN:
+            keep[key] = record
+            continue
+
+        description_ru = ""
+
+        description_orig = record.get("description_orig", "")
+
+        if description_orig:
+            description_ru = translate(description_orig, state) or ""
+
+        title_ru_done = record.get("title_ru_done")
+
+        if title_ru_done and not description_ru:
+            if description_orig:
+                record["attempts"] = attempts + 1
+                keep[key] = record
+            continue
+
+        if not title_ru_done:
+            title_ru = translate(
+                record.get("title_orig", ""),
+                state
+            )
+
+            if not title_ru:
+                record["attempts"] = attempts + 1
+                keep[key] = record
+                continue
+        else:
+            title_ru = ""
+
+        if not title_ru_done and description_ru:
+            text = f"**{title_ru}**\n\n{description_ru}"
+        elif description_ru:
+            text = description_ru
+        else:
+            text = title_ru
+
+        embed = {
+            "title": "🌐 Русский перевод"[:250],
+            "url": record.get("url", ""),
+            "description": text[:4000],
+            "color": KIND_COLORS.get(
+                record.get("kind", "news"),
+                KIND_COLORS["news"],
+            ),
+            "footer": {"text": "Русский перевод"},
+        }
+
+        try:
+            discord(
+                "POST",
+                f"/channels/{record['thread_id']}/messages",
+                {
+                    "content": "🌐 **Русский перевод:**",
+                    "embeds": [embed],
+                    "allowed_mentions": {"parse": []},
+                },
+            )
+
+            delivered += 1
+
+        except Exception as error:
+            record["attempts"] = attempts + 1
+            keep[key] = record
+            print(f"Pending translation delivery failed: {error}")
+
+    state["pending_translation"] = keep
+
+
 def extract_promo_codes(text):
     """
     Ищет коды рядом со словами «промокод», «инвайт» и т.п.
@@ -2967,6 +3203,7 @@ def run_news():
     state = load_state()
 
     cleanup_translation_failures(state)
+    deliver_pending_translations(state)
 
     seen_list = ordered_seen(state)
     seen = set(seen_list)
