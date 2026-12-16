@@ -87,6 +87,8 @@ SCRAPE_USER_AGENT = (
     "+https://github.com/Gef123Hoolpan/fortnite-shop-bot)"
 )
 
+# Дневной лимит для резерва MyMemory: основной
+# переводчик - Google (без ключей и лимитов).
 TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
 DESCRIPTION_TRANSLATE_LIMIT = 1400
@@ -853,7 +855,89 @@ def chunks_by_utf8(
     return result or [text]
 
 
+def translate_google_piece(text, state):
+    """
+    Автоматический переводчик без ключей и дневных лимитов:
+    публичный эндпоинт Google Translate. Сегменты ответа
+    склеиваются. При любой ошибке возвращает None -
+    вызывающий код переключается на MyMemory (резерв).
+    """
+    query = urllib.parse.urlencode({
+        "client": "gtx",
+        "sl": "auto",
+        "tl": "ru",
+        "dt": "t",
+        "q": text,
+    })
+
+    url = (
+        "https://translate.googleapis.com/"
+        "translate_a/single?"
+        + query
+    )
+
+    status, raw = request(
+        url,
+        timeout=20,
+        retries=1,
+    )
+
+    if status != 200:
+        print(f"Google translate HTTP {status}")
+        return None
+
+    try:
+        obj = json.loads(raw.decode("utf-8", errors="replace"))
+    except Exception as error:
+        print("Google translate parse error:", error)
+        return None
+
+    if not isinstance(obj, list) or not obj:
+        print("Google translate: unexpected response shape.")
+        return None
+
+    segments = obj[0]
+
+    if not isinstance(segments, list):
+        print("Google translate: unexpected response shape.")
+        return None
+
+    parts = []
+
+    for segment in segments:
+        if isinstance(segment, list) and segment:
+            parts.append(str(segment[0]))
+
+    translated = clean_text("".join(parts))
+
+    if not translated:
+        return None
+
+    if contains_unsupported_script(translated):
+        print("Google translate rejected: CJK characters detected.")
+        return None
+
+    if is_mostly_english(translated):
+        print("Google translate rejected: result is still mostly English.")
+        return None
+
+    if not is_valid_russian_result(translated):
+        print("Google translate rejected: result is not valid Russian.")
+        return None
+
+    return translated
+
+
 def translate_piece(text, state):
+    """
+    Сначала автоматический Google-переводчик; при сбое -
+    MyMemory с дневным лимитом (резерв).
+    """
+    result = translate_google_piece(text, state)
+
+    if result is not None:
+        return result
+
     if not MYMEMORY_EMAIL:
         return None
 
@@ -3077,9 +3161,6 @@ def deliver_pending_translations(state):
         title_ru_done = record.get("title_ru_done")
 
         if title_ru_done and not description_ru:
-            if description_orig:
-                record["attempts"] = attempts + 1
-                keep[key] = record
             continue
 
         if not title_ru_done:
@@ -3096,7 +3177,9 @@ def deliver_pending_translations(state):
             title_ru = ""
 
         if not title_ru_done and description_ru:
-            text = f"**{title_ru}**\n\n{description_ru}"
+            text = (
+                f"**{title_ru}**\n\n{description_ru}"
+            )
         elif description_ru:
             text = description_ru
         else:
