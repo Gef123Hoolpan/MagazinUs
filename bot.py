@@ -89,7 +89,7 @@ SCRAPE_USER_AGENT = (
 
 TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
-DESCRIPTION_TRANSLATE_LIMIT = 1200
+DESCRIPTION_TRANSLATE_LIMIT = 1400
 MAX_POSTS_PER_RUN = 30
 
 # Сколько хэшей seen держим в state.json. Старое всё равно
@@ -1701,6 +1701,283 @@ def title_similarity(first, second):
     return len(first_words & second_words) / len(first_words)
 
 
+
+# ============================================================
+# DATES ON THE ARTICLE PAGE
+# ============================================================
+
+RU_MONTH_PREFIXES = {
+    "янв": 1, "фев": 2, "мар": 3, "апр": 4,
+    "ма": 5, "июн": 6, "июл": 7, "авг": 8,
+    "сен": 9, "окт": 10, "ноя": 11, "дек": 12,
+}
+
+EN_MONTHS = {
+    "january": 1, "february": 2, "march": 3, "april": 4,
+    "may": 5, "june": 6, "july": 7, "august": 8,
+    "september": 9, "october": 10, "november": 11,
+    "december": 12,
+}
+
+
+def parse_page_date_string(value):
+    """
+    Разбирает дату со страницы статьи: ISO со сдвигом,
+    ISO с Z, дата без времени, DD.MM.YYYY.
+    Возвращает datetime (UTC, если без пояса) или None.
+    """
+    if not value:
+        return None
+
+    value = value.strip()
+
+    try:
+        moment = datetime.fromisoformat(
+            value.replace("Z", "+00:00")
+        )
+
+    except (TypeError, ValueError):
+        try:
+            moment = datetime.strptime(value, "%d.%m.%Y")
+
+        except (TypeError, ValueError):
+            return None
+
+    if moment is None:
+        return None
+
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=ZoneInfo("UTC"))
+
+    return moment
+
+
+def month_from_ru_word(word):
+    """
+    Номер месяца по русскому названию (любой падеж).
+    Ищет по префиксам: «января» -> янв, «мая» -> ма.
+    """
+    lowered = word.lower()
+
+    for size in (4, 3, 2):
+        prefix = lowered[:size]
+
+        if prefix in RU_MONTH_PREFIXES:
+            return RU_MONTH_PREFIXES[prefix]
+
+    return None
+
+
+def resolve_partial_date(day, month, year_token, today_date):
+    """
+    Разрешает дату без года к ближайшей к сегодня.
+    «до 20 декабря» в декабре - этот год (активно),
+    «до 1 декабря» в декабре - прошедшая дата (отсеять),
+    «до 3 января» в декабре - следующий год.
+    """
+    year = None
+
+    if year_token:
+        year = int(year_token)
+
+        if year < 100:
+            year += 2000
+
+    if year:
+        try:
+            return datetime(year, month, day).date()
+
+        except ValueError:
+            return None
+
+    candidates = []
+
+    for offset in (0, 1, -1):
+        try:
+            candidates.append(
+                datetime(today_date.year + offset, month, day).date()
+            )
+
+        except ValueError:
+            continue
+
+    if not candidates:
+        return None
+
+    return min(
+        candidates,
+        key=lambda value: abs(
+            (value - today_date).days
+        ),
+    )
+
+
+DATE_MENTION_PATTERNS = [
+    # «до 20 декабря», «по 3 января 2027», «завершится 25 декабря»
+    r"(?:до|по|заверш\w*|оконча\w*)\s+(\d{1,2})\s+([а-яё]{2,10})"
+    r"(?:\s+(\d{4}))?",
+    # «до 20.12», «по 20.12.2026»
+    r"(?:до|по)\s+(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?",
+    # «until 20 December», «ends on 20 December 2026»
+    r"(?:until|till|through|ends?\s+on|available\s+until)\s+"
+    r"(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+"
+    r"(January|February|March|April|May|June|July|August"
+    r"|September|October|November|December)"
+    r"(?:,?\s+(\d{4}))?",
+    # «until December 20», «ends on December 20, 2026»
+    r"(?:until|till|through|ends?\s+on|available\s+until)\s+"
+    r"(January|February|March|April|May|June|July|August"
+    r"|September|October|November|December)\s+"
+    r"(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?",
+]
+
+DATE_MENTION_RE = [
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in DATE_MENTION_PATTERNS
+]
+
+
+def parse_date_mentions(text, today_date):
+    """
+    Ищет в тексте окончания акций и событий и возвращает
+    список дат окончания. Явные даты: «до 20 декабря»,
+    «по 3 января 2027», «до 20.12», «завершится 25 декабря»,
+    «until December 20». Догадки по слову «событие» запрещены.
+    """
+    if not text or len(text) < 6:
+        return []
+
+    found = []
+
+    for regex in DATE_MENTION_RE:
+        for match in regex.finditer(text):
+            groups = match.groups()
+
+            if regex is DATE_MENTION_RE[0]:
+                day = int(groups[0])
+                month = month_from_ru_word(groups[1])
+
+                if not month:
+                    continue
+
+                resolved = resolve_partial_date(
+                    day,
+                    month,
+                    groups[2],
+                    today_date,
+                )
+
+            elif regex is DATE_MENTION_RE[1]:
+                resolved = resolve_partial_date(
+                    int(groups[0]),
+                    int(groups[1]),
+                    groups[2],
+                    today_date,
+                )
+
+            elif regex is DATE_MENTION_RE[2]:
+                day = int(groups[0])
+                month = EN_MONTHS.get(
+                    groups[1].lower()
+                )
+
+                if not month:
+                    continue
+
+                resolved = resolve_partial_date(
+                    day,
+                    month,
+                    groups[2],
+                    today_date,
+                )
+
+            else:
+                day = int(groups[1])
+                month = EN_MONTHS.get(
+                    groups[0].lower()
+                )
+
+                if not month:
+                    continue
+
+                resolved = resolve_partial_date(
+                    day,
+                    month,
+                    groups[2],
+                    today_date,
+                )
+
+            if resolved:
+                found.append(resolved)
+
+    return found
+
+
+def collect_page_dates(soup, jsonld_records):
+    """
+    Дата публикации со страницы статьи. Порядок приоритета:
+    JSON-LD datePublished -> мета-теги published -> <time datetime>.
+    Даты из блоков комментариев игнорируются.
+    """
+    # JSON-LD: datePublished у NewsArticle/Article.
+    for record in jsonld_records:
+        for field in ("datePublished", "dateCreated", "uploadDate"):
+            moment = parse_page_date_string(
+                str(record.get(field, ""))
+            )
+
+            if moment:
+                return moment
+
+    meta_selectors = [
+        'meta[property="article:published_time"]',
+        'meta[itemprop="datePublished"]',
+        'meta[name="pubdate"]',
+        'meta[name="publish-date"]',
+        'meta[name="dcterms.date"]',
+        'meta[name="date"]',
+        'meta[property="article:modified_time"]',
+    ]
+
+    for selector in meta_selectors:
+        tag = soup.select_one(selector)
+
+        if not tag or not tag.get("content"):
+            continue
+
+        moment = parse_page_date_string(tag["content"])
+
+        if moment:
+            return moment
+
+    # <time datetime="...">: пропускаем даты из комментариев.
+    for time_tag in soup.select("time[datetime]"):
+        inside_comments = False
+        parent = time_tag.parent
+
+        while parent is not None:
+            marker = " ".join(
+                (parent.get("class") or [])
+                + (parent.get("id") or [])
+            ).lower()
+
+            if "comment" in marker:
+                inside_comments = True
+                break
+
+            parent = parent.parent
+
+        if inside_comments:
+            continue
+
+        moment = parse_page_date_string(time_tag["datetime"])
+
+        if moment:
+            return moment
+
+    return None
+
+
 def article_extract(url, expected_title=None):
     """
     Возвращает (описание, картинка) для страницы статьи.
@@ -1713,7 +1990,7 @@ def article_extract(url, expected_title=None):
     )
 
     if status != 200 or not raw:
-        return "", ""
+        return "", "", None, False
 
     soup = BeautifulSoup(
         raw,
@@ -1739,7 +2016,7 @@ def article_extract(url, expected_title=None):
                 "| page:",
                 page_title
             )
-            return "", ""
+            return "", "", None, True
 
     # JSON-LD вынимаем до очистки дерева: decompose
     # удалит script-теги вместе с разметкой.
@@ -1808,11 +2085,11 @@ def article_extract(url, expected_title=None):
 
             if unique_paragraphs:
                 result = " ".join(
-                    unique_paragraphs[:7]
+                    unique_paragraphs[:9]
                 ).strip()
 
                 if len(result) > 100:
-                    description = result[:1400]
+                    description = result[:1600]
                     break
 
         if description:
@@ -1867,7 +2144,7 @@ def article_extract(url, expected_title=None):
                     )
                     continue
 
-            description = candidate[:1400]
+            description = candidate[:1600]
             break
 
     # JSON-LD как запасной путь (NewsArticle.description).
@@ -1884,9 +2161,11 @@ def article_extract(url, expected_title=None):
             if contains_unsupported_script(candidate):
                 continue
 
-            description = candidate[:1400]
+            description = candidate[:1600]
             break
 
+    # Дата публикации статьи: JSON-LD, мета-теги, <time>.
+    page_date = collect_page_dates(soup, jsonld_records)
 
     image = ""
 
@@ -1901,7 +2180,7 @@ def article_extract(url, expected_title=None):
         if src.startswith("http"):
             image = src
 
-    return description, image
+    return description, image, page_date, True
 
 
 # ============================================================
@@ -2409,13 +2688,74 @@ def publish_post(source, entry, kind, state):
     # Страница статьи тянется всегда: список новостей отдаёт
     # обрывок, а полноценный текст живёт на самой странице.
     # Обрывок из списка используется только как запаска.
-    article_text, fetched_image = article_extract(
+    article_text, fetched_image, page_date, page_loaded = article_extract(
         entry["url"],
         title_source
     )
 
     if fetched_image and not image:
         image = fetched_image
+
+    now_dt = datetime.now(TZ)
+    has_list_date = False
+
+    try:
+        has_list_date = int(entry.get("published_ts", 0)) > 0
+
+    except (TypeError, ValueError):
+        has_list_date = False
+
+    # Проверка свежести по дате со страницы статьи:
+    # старше MAX_ENTRY_AGE_DAYS - запись прошла, отсеиваем.
+    if page_loaded and page_date is not None:
+        age_seconds = (now_dt - page_date).total_seconds()
+
+        if age_seconds > MAX_ENTRY_AGE_DAYS * 86400:
+            print(
+                f"Skipped stale article "
+                f"(page date {page_date.date().isoformat()}): "
+                f"{title_source[:70]}"
+            )
+
+            return "stale"
+
+    # Работает ли акция-новость: окончания в тексте.
+    # «до 20 декабря» - активно, «до 1 декабря» - прошло.
+    if article_text:
+        end_dates = parse_date_mentions(
+            article_text,
+            now_dt.date(),
+        )
+
+        if end_dates:
+            latest_end = max(end_dates)
+
+            if latest_end < now_dt.date():
+                print(
+                    f"Skipped ended promo "
+                    f"(activity ended {latest_end.isoformat()}): "
+                    f"{title_source[:70]}"
+                )
+
+                return "stale"
+
+    # Страница без даты живёт по тексту: нет даты ни в списке,
+    # ни на странице - публикуется только при наличии реального
+    # текста статьи (от 400 знаков). Пустые разделы-хабы сайта
+    # («Танковая школа», «Кубок Чемпионов» и подобные) отсекаются
+    # этим правилом без всяких списков.
+    if (
+        page_loaded
+        and page_date is None
+        and not has_list_date
+        and len(article_text) < 400
+    ):
+        print(
+            "Skipped undated page without article text:",
+            title_source[:70]
+        )
+
+        return "stale"
 
     description_source = ""
 
@@ -2792,6 +3132,14 @@ def run_news():
                 print(
                     f"Publication failed for {url}: {error}"
                 )
+                continue
+
+            # Устаревшая запись (дата на странице старше лимита,
+            # окончившаяся акция или пустая страница без даты):
+            # помечается просмотренной без попыток перевода.
+            if published == "stale":
+                seen.add(key)
+                stale_marker(state, seen_list, key)
                 continue
 
             # URL, чей перевод детерминированно невозможен
