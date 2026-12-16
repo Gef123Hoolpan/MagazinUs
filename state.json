@@ -278,5 +278,10 @@
     "date": "2026-12-16",
     "chars": 65
   },
-  "shop_posted": "2026-12-16"
+  "shop_posted": "2026-12-16",
+  "shop": {
+    "last_number": 1,
+    "posted_date": "2026-12-16",
+    "thread_id": "1582787778322636925"
+  }
 }
