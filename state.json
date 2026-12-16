@@ -98,7 +98,31 @@
     "ebcc410c37f100ba370c4c729c0da812429f065b056d0a4d1ee7c19f5b57a284",
     "6e864005895c1c7c5cbdc22189a49dea7beafe3049899d6cd9615e1a4df94b55",
     "3333f2f4dcce94cb7fb30ea01d533a4278f1440d7937cf6b2c0f795774a86682",
-    "a24411145142aeae2073018311d78f1b5597dc6bd0b6b0d7ecf9e38d7ece10aa"
+    "a24411145142aeae2073018311d78f1b5597dc6bd0b6b0d7ecf9e38d7ece10aa",
+    "891b9de48fdfdea0061c6bb2b219c222557482bcf667b51b3502e1207fffcb94",
+    "24ed72c32f48ac1da621c5a0292cb9d15ca1c53e49868bcae1e93952b80ed44a",
+    "f7b31a1890ee3e92114c5d27b7eda91cbc97ffe6c8871eb693017fc751136fff",
+    "a7eb96cf1a82a150b5ac2b9011c5ee125d79b93967b9d0966a0d1bae1d607307",
+    "3c40c4ff3705df4901b7e94ef6a9e06f4b237ffe0b1bbc035bd60674275f7a51",
+    "4942a80d3ade290cea1e28947d05cd47a0ba047e81db5cf0e497beff42a54ef7",
+    "d6dad1e0e25009bc3b708941edf9c34e87d6b029fc057e28f4586914419fa362",
+    "c00ef9c81d5962fb53d1f2a0f1a07eb4c41a29b5dbba0d8f968013a182f15c29",
+    "138946cfd3e7ed7c1cc263c24eee41d835c8d0c35115d2ed1eaa14207d37c09f",
+    "6c8725dcacecdb47eb08706c67f0559bcd505b309d7f644b6d7660988cf5d8c0",
+    "4559135bef0e2d8ec1a63f98ab165cfb6a0e1d24b43f2c3b5fbde0798c8d5417",
+    "11448b890363224cbb9cf2ba758537b61e7be79750907c0e053288b097f9d70c",
+    "debe2dce1acfaa2824e47887483d3b867a3a20325b4e9ab7df237229ad82cfeb",
+    "a020f42df2ff29538c94b4a63841d4dc1c2404d2cff3a8e2fa3e60e4e789301a",
+    "52d37a2be187ae37d872a0981127a03abc39baafa79dd8277b432a4aa3924dfa",
+    "de9742ae0898ffed5b515d0996a09d7e0658cdefb2e5c5c2d43eeb2082fecd7f",
+    "264910af15317cda84ce702ff0355660b9c46417ea2a590cb6977162c635bb8e",
+    "47080e194a45082050c0e3ef257d6ef3ca7b9987049c066e2192566785934a64",
+    "c4b1bb2e80046f9266c8d944615d501fa65197d0e8f1003f48779007b6777636",
+    "fed429e267a80e458fb21877045ff381e1f8685a28179a24defed2f153442472",
+    "d2b903bb76c81bd4a1bbeb5464d7782542a81f4be8605cfae01a11e8e9564cb0",
+    "d762ea73a890e5609bae6dcc68e2bcd483fa2ee13739465b40d83e094246a197",
+    "5edbafbd9c3788436c2ea6ca136a93d9a483bfe40f0c25acbfc60dc151f43243",
+    "3d06007fbaa32d95a110bfe38108144d2c5731ff5ca421ac523b25590b757a40"
   ],
   "translation_failures": {
     "91796f60d2429aefb7b990e4ba9188ef5e6c8b1c24aace3974f6281d4637af62": {
@@ -131,6 +155,62 @@
     },
     "2e4291b689705ca8db9d49c9fa1729e88237b1d4e8caee3b853c429ff7cbbdbb": {
       "runs": 2,
+      "date": "2026-12-16"
+    },
+    "a16a8b82c58fc309eeeff6342049c69324101bb5c834c5b55526e9e11beeb477": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "fd0b3dd928775683a6f86b6701635b44084e6aebd0f2f8b586da7505d2d2ec50": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "7bfd0fee6ce26caaa9cbb46195913183a8760e26cc353ed1d96d5665b89d9747": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "ef000d6f1b76d84300e99bd833c7dd35073f8ccb9500e718060c4e9b5017df4c": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "b8260b5b88c9aac333028e442753ea3c9bc285cac4460a7881416049812eedd4": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "a543010c191d16b8900cee83c89bb5404ed7f7716c836ea7a9305dfa975a1c0b": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "8079840886225b745e0456892e03d1961c1dd6fe441a860e125a9319f42ca536": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "52c23bee57bee7117aff8d9727cd30c1e49318e9ed0f1881af3ec94115bf4d05": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "534e9993cf360a44dfc4115824cb3fda3bb7bf55b41699199c4c2bcee5518adc": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "0f0cd5eb7d4b6058f328e16d6f9b0c089a4815b13f53fd76b3e005ec8f0fb6d8": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "d8ab71f98271e88cdf9187465d3d054084fb25a069ef512b0e1715896ad38190": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "48a652a6d77a276affc5fdbfb02ff5fc9637416a077b04a26e1e9e8b7680d9c8": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "4297d429c287dd1780afe9d288568c5c931cea49fa058900620616b260a355e4": {
+      "runs": 1,
+      "date": "2026-12-16"
+    },
+    "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1": {
+      "runs": 1,
       "date": "2026-12-16"
     }
   },
@@ -298,6 +378,22 @@
     [
       "lesta",
       "сильные духом четвёртый общий тест"
+    ],
+    [
+      "lesta",
+      "арсенал изучай технику мира танков по новому мы разрабатываем новый сервис для игроков мира танков"
+    ],
+    [
+      "war_thunder",
+      "честная игра декабрь 2026 нарушители правил игры продолжают регулярно получать блокировки аккаунтов"
+    ],
+    [
+      "war_thunder",
+      "запланированные технические работы 16 декабря уважаемые игроки 16 декабря с 11 00 мск игровые серверы"
+    ],
+    [
+      "war_thunder",
+      "встречайте крупное обновление спектр 35 обновление спектр 35 добавляет в игру истребитель f 35"
     ]
   ],
   "posted_codes": {}
