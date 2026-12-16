@@ -8,7 +8,7 @@ Discord Game News Bot
     python bot.py news        - обычный прогон новостей
     python bot.py news-init   - пометить текущие новости как просмотренные (без публикации)
     python bot.py shop        - магазин Fortnite
-    python bot.py codes       - пост с активными промокодами Roblox
+    python bot.py codes       - промокоды Roblox, «Мира танков» и Tanks Blitz
 """
 
 import os
@@ -141,28 +141,55 @@ STEAM_NEWS_API = (
     "ISteamNews/GetNewsForApp/v2/"
 )
 
-# AppID в Steam: War Thunder 226250, PUBG 578080,
-# World of Tanks Blitz 520180.
+# AppID в Steam: War Thunder 226250, PUBG 578080.
 STEAM_APPIDS = {
     "war_thunder": 226250,
     "pubg": 578080,
-    "roblox": 0,
 }
 
 ROBLOX_REDEEM_URL = "https://www.roblox.com/redeem"
+
+LESTA_REDEEM_URL = "https://lesta.ru/shop/redeem/"
+
+# Вечнозелёные коды «Мира танков». Инвайт-коды работают
+# только для новых аккаунтов (при регистрации или в течение
+# 7 дней после неё). Перед заливкой проверь актуальность
+# на официальной странице Лесты.
+LESTA_EVERGREEN_CODES = {
+    "MTSTART": (
+        "Инвайт-код для новых аккаунтов: стартовые бонусы, "
+        "купон со скидкой 15% в Премиум магазине"
+    ),
+    "IGRAIVMIRTANKOV": (
+        "Инвайт-код: боевая задача «Золотой стандарт» "
+        "(награда до 1000 золота), 7 дней премиум-аккаунта, "
+        "250 000 серебра"
+    ),
+}
+
+# Вечнозелёные коды Tanks Blitz. Постоянных кодов с
+# подтверждённым сроком у Blitz сейчас нет - добавляй сюда
+# вручную по мере появления, бот опубликует каждый один раз.
+TANKS_BLITZ_EVERGREEN_CODES = {}
 
 
 # ============================================================
 # NEWS SOURCES
 # ============================================================
-# kind: "rss" | "html" | "steam" | "fapi"
+# kind: "rss" | "html" | "steam" | "fapi" | "wt" | "tg"
 # steam-источники - резерв: API Steam отдаёт новости игры
-# (в том числе официальные announcements) без Cloudflare.
+# без Cloudflare.
 # fapi - официальный JSON-фид Epic (fortnite-api.com),
 # без ключа и без защиты: fortnite.com отдаёт 403 на
 # датацентровые IP, API - нет.
+# tg - публичное превью официального Telegram-канала
+# (t.me/s/<канал>): статичный HTML без защиты. Поле hosts
+# перечисляет сайты, ссылки на которые считаются статьями.
 # Русскоязычные источники идут первыми: их перевод не нужен,
 # лимит MyMemory остаётся на импортные новости.
+#
+# Игры Лесты: «Мир танков» и Tanks Blitz (ру-издание).
+# Издателя Wargaming (wotblitz.com, Steam Blitz) в источниках нет.
 
 SOURCES = [
     {
@@ -178,19 +205,47 @@ SOURCES = [
     },
     {
         "game": "lesta",
-        "version": "World of Tanks Blitz",
-        "name": "WoT Blitz",
-        "url": "https://wotblitz.com/ru/news",
+        "version": "Мир танков",
+        "name": "Мир танков (сайт)",
+        "url": "https://tanki.su/ru/news/",
         "kind": "html",
         "official": True,
     },
     {
         "game": "lesta",
-        "version": "World of Tanks Blitz",
-        "name": "WoT Blitz (Steam)",
-        "url": "",
-        "kind": "steam",
-        "appid": 520180,
+        "version": "Мир танков",
+        "name": "Мир танков (Telegram)",
+        "url": "https://t.me/s/official_mirtankovru",
+        "kind": "tg",
+        "hosts": [
+            "tanki.su",
+            "www.tanki.su",
+            "forum.tanki.su",
+            "lesta.ru",
+            "www.lesta.ru",
+        ],
+        "official": True,
+    },
+    {
+        "game": "lesta",
+        "version": "Tanks Blitz",
+        "name": "Tanks Blitz",
+        "url": "https://tanksblitz.ru/ru/news/",
+        "kind": "html",
+        "official": True,
+    },
+    {
+        "game": "lesta",
+        "version": "Tanks Blitz",
+        "name": "Tanks Blitz (Telegram)",
+        "url": "https://t.me/s/tanks_blitz_official",
+        "kind": "tg",
+        "hosts": [
+            "tanksblitz.ru",
+            "www.tanksblitz.ru",
+            "lesta.ru",
+            "www.lesta.ru",
+        ],
         "official": True,
     },
     {
@@ -204,17 +259,23 @@ SOURCES = [
     {
         "game": "war_thunder",
         "version": "War Thunder",
-        "name": "War Thunder",
-        "url": "https://warthunder.com/en/news",
-        "kind": "html",
+        "name": "War Thunder (СНГ)",
+        "url": "https://warthunder.ru/ru/news",
+        "kind": "wt",
         "official": True,
     },
     {
         "game": "war_thunder",
         "version": "War Thunder",
-        "name": "War Thunder (СНГ)",
-        "url": "https://warthunder.ru/ru/news",
-        "kind": "html",
+        "name": "War Thunder (Telegram)",
+        "url": "https://t.me/s/warthunderru",
+        "kind": "tg",
+        "hosts": [
+            "warthunder.ru",
+            "www.warthunder.ru",
+            "warthunder.com",
+            "www.warthunder.com",
+        ],
         "official": True,
     },
     {
@@ -256,6 +317,14 @@ SOURCES = [
         "version": "Roblox",
         "name": "Roblox DevForum",
         "url": "https://devforum.roblox.com/c/updates/45.rss",
+        "kind": "rss",
+        "official": True,
+    },
+    {
+        "game": "roblox",
+        "version": "Roblox",
+        "name": "Roblox Announcements",
+        "url": "https://devforum.roblox.com/c/updates/announcements/36.rss",
         "kind": "rss",
         "official": True,
     },
@@ -1139,15 +1208,43 @@ def parse_steam(raw):
 # FORTNITE API (Epic news feed)
 # ============================================================
 
+def collect_fortnite_items(node, out):
+    """
+    Рекурсивный обход JSON: собирает любой объект, у которого
+    есть строковые title и body. Структура фида Epic от версии
+    к версии меняется - парсер не должен зависеть от глубины
+    вложенности.
+    """
+    if isinstance(node, dict):
+        title = node.get("title")
+        body = node.get("body")
+
+        if isinstance(title, str) and isinstance(body, str):
+            image = node.get("image")
+
+            out.append({
+                "title": clean_text(title),
+                "body": clean_text(body),
+                "image": (
+                    image
+                    if isinstance(image, str)
+                    and image.startswith("http")
+                    else ""
+                ),
+            })
+
+        for value in node.values():
+            collect_fortnite_items(value, out)
+
+    elif isinstance(node, list):
+        for value in node:
+            collect_fortnite_items(value, out)
+
+
 def parse_fortnite_api(raw):
     """
-    fortnite-api.com/v2/news: официальный игровой фид Epic
-    (BR / STW / Creative). JSON без ключа и без Cloudflare -
-    устойчив к датацентровым IP, в отличие от fortnite.com.
-
-    MOTD-записи (motds) исключены: их список содержит старые
-    «сообщения дня», а фильтр по дате к ним неприменим -
-    публиковали бы устаревший спам.
+    Сначала читаем известные пути (data.br.news и т.п.),
+    при пустом результате - рекурсивный обход всего ответа.
     """
     obj = json.loads(raw.decode("utf-8"))
 
@@ -1155,55 +1252,73 @@ def parse_fortnite_api(raw):
         return []
 
     data = obj.get("data", {})
+    items = []
 
-    if not isinstance(data, dict):
-        return []
+    if isinstance(data, dict):
+        for section_name in ("br", "currentMap", "stw", "creative"):
+            section = data.get(section_name)
+
+            if not isinstance(section, dict):
+                continue
+
+            news = section.get("news")
+
+            if not isinstance(news, list):
+                continue
+
+            for item in news:
+                if not isinstance(item, dict):
+                    continue
+
+                title = clean_text(str(item.get("title", "")))
+                body = clean_text(str(item.get("body", "")))
+
+                if not title or not body:
+                    continue
+
+                image = str(item.get("image", ""))
+
+                items.append({
+                    "title": title,
+                    "body": body,
+                    "image": (
+                        image if image.startswith("http") else ""
+                    ),
+                })
+
+        if not items:
+            collect_fortnite_items(obj, items)
+
+    else:
+        collect_fortnite_items(obj, items)
 
     entries = []
     seen_titles = set()
 
-    for section in data.values():
-        if not isinstance(section, dict):
+    for item in items:
+        title = item["title"]
+        body = item["body"]
+
+        if len(title) < 8 or title in seen_titles:
             continue
 
-        items = section.get("news")
+        seen_titles.add(title)
 
-        if not isinstance(items, list):
-            continue
+        # Синтетический URL: у игрового фида нет
+        # постраничных ссылок, а дедупликации нужен
+        # уникальный адрес на каждую новость.
+        item_key = digest(title)[:12]
 
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-
-            title = clean_text(str(item.get("title", "")))
-            body = clean_text(str(item.get("body", "")))
-            image = str(item.get("image", ""))
-
-            if not title or not body:
-                continue
-
-            if title in seen_titles:
-                continue
-
-            seen_titles.add(title)
-
-            # Синтетический URL: у игрового фида нет
-            # постраничных ссылок, а дедупликации нужен
-            # уникальный адрес на каждую новость.
-            item_key = digest(title)[:12]
-
-            entries.append({
-                "title": title,
-                "url": (
-                    "https://www.fortnite.com/news"
-                    f"?item={item_key}"
-                ),
-                "description": body[:1500],
-                "published_ts": 0,
-                "image": (
-                    image if image.startswith("http") else ""
-                ),
-            })
+        entries.append({
+            "title": title,
+            "url": (
+                "https://www.fortnite.com/news"
+                f"?item={item_key}"
+            ),
+            "description": body[:1500],
+            "published_ts": 0,
+            "image": item.get("image", ""),
+        })
 
     return entries[:35]
 
@@ -1757,6 +1872,263 @@ def article_extract(url, expected_title=None):
 
 
 # ============================================================
+# WAR THUNDER (СНГ) — разбор списка новостей
+# ============================================================
+
+def parse_wt_ru(raw, base_url):
+    """
+    warthunder.ru: серверный HTML без JS. Смотрим все ссылки;
+    карточка новости = ссылка с читаемым текстом и путём со
+    словом news. Хост не строго проверяем: статьи СНГ-сайта
+    могут вести на warthunder.com. Диагностика в логе покажет
+    разметку, если снова 0.
+    """
+    soup = BeautifulSoup(raw, "html.parser")
+    found = []
+    seen = set()
+
+    for tag in soup(["script", "style", "noscript", "svg"]):
+        tag.decompose()
+
+    all_anchors = soup.select("a[href]")
+    news_path_count = 0
+
+    for anchor in all_anchors:
+        href = anchor.get("href", "")
+
+        if not href:
+            continue
+
+        absolute = urllib.parse.urljoin(base_url, href)
+        parsed = urllib.parse.urlparse(absolute)
+
+        if parsed.scheme not in ("http", "https"):
+            continue
+
+        path = parsed.path.lower()
+
+        if "/news" not in path:
+            continue
+
+        news_path_count += 1
+
+        # Страницу-раздел /ru/news не считаем новостью.
+        if path.rstrip("/").endswith("/news"):
+            continue
+
+        title = clean_text(
+            anchor.get_text(" ", strip=True)
+            or anchor.get("aria-label", "")
+            or anchor.get("title", "")
+        )
+
+        if not title or len(title) < 12:
+            continue
+
+        if title.lower().strip() in GENERIC_TITLES:
+            continue
+
+        absolute = normalize_url(absolute)
+
+        if absolute in seen:
+            continue
+
+        seen.add(absolute)
+        found.append({
+            "title": title,
+            "url": absolute,
+            "description": "",
+            "published_ts": 0,
+            "image": "",
+        })
+
+    print(
+        f"[wt-ru] anchors total: {len(all_anchors)}, "
+        f"news-path links: {news_path_count}, "
+        f"accepted: {len(found)}"
+    )
+
+    return found[:35]
+
+
+# ============================================================
+# TELEGRAM (официальные каналы) — общая логика
+# ============================================================
+
+# Служебные кнопки-ссылки в подписи постов («Сайт:», «Twitch:»)
+# нельзя принимать за ссылку на статью.
+TG_SOCIAL_LABELS = {
+    "сайт", "twitch", "telegram", "x",
+    "форум", "vk", "youtube", "вк",
+}
+
+# Посты-мемы и ролики: не новости.
+TG_NOISE_MARKERS = ("#shorts", "#мем", "#вара")
+
+
+def tg_channel_name(source):
+    parsed = urllib.parse.urlparse(source["url"])
+    parts = [
+        part for part in parsed.path.split("/")
+        if part
+    ]
+
+    return parts[-1] if parts else ""
+
+
+def parse_telegram(raw, source):
+    """
+    t.me/s/<канал> - публичное превью официального Telegram-
+    канала. Статичный HTML без защиты. Берём только посты
+    со ссылкой на разрешённые сайты (source["hosts"]);
+    мемы и видеоролики без ссылок пропускаем.
+    """
+    channel = re.escape(tg_channel_name(source))
+
+    if not channel:
+        return []
+
+    permalink_re = re.compile(
+        rf"https://t\.me/{channel}/\d+"
+    )
+
+    hosts = set(
+        host.lower() for host in source.get("hosts", [])
+    )
+
+    if not hosts:
+        return []
+
+    soup = BeautifulSoup(raw, "html.parser")
+    entries = []
+    seen = set()
+
+    for text_div in soup.select(
+        '[class*="tgme_widget_message_text"]'
+    ):
+        text = clean_text(
+            text_div.get_text(" ", strip=True)
+        )
+
+        if len(text) < 40:
+            continue
+
+        lowered = text.lower()
+
+        if any(marker in lowered for marker in TG_NOISE_MARKERS):
+            continue
+
+        # Только посты со ссылкой на разрешённые сайты,
+        # не считая служебных кнопок подписи.
+        article_url = ""
+
+        for anchor in text_div.find_all("a", href=True):
+            href = anchor["href"]
+            parsed = urllib.parse.urlparse(href)
+
+            if parsed.scheme not in ("http", "https"):
+                continue
+
+            if parsed.netloc.lower() not in hosts:
+                continue
+
+            label = clean_text(
+                anchor.get_text(" ", strip=True)
+            ).lower()
+
+            if label in TG_SOCIAL_LABELS:
+                continue
+
+            article_url = href
+            break
+
+        if not article_url:
+            continue
+
+        # Обрезаем служебные подписи поста.
+        for marker in ("🔘", "📱", "⤵️"):
+            index = text.find(marker)
+
+            if index > 0:
+                text = text[:index].strip()
+
+        if len(text) < 40:
+            continue
+
+        # Блок сообщения: permalink и дата.
+        block = text_div
+
+        for _ in range(8):
+            if block is None:
+                break
+
+            if block.find("time") is not None:
+                break
+
+            block = block.parent
+
+        permalink = ""
+        published_ts = 0
+        image = ""
+
+        if block is not None:
+            permalink_anchor = block.find(
+                "a", href=permalink_re
+            )
+
+            if permalink_anchor:
+                permalink = permalink_anchor.get("href", "")
+
+            time_tag = block.find("time")
+
+            if time_tag and time_tag.get("datetime"):
+                try:
+                    moment = datetime.fromisoformat(
+                        time_tag["datetime"].replace("Z", "+00:00")
+                    )
+                    published_ts = int(moment.timestamp())
+                except (TypeError, ValueError):
+                    published_ts = 0
+
+            photo = block.select_one(
+                '[class*="tgme_widget_message_photo_wrap"]'
+            )
+
+            if photo:
+                style = photo.get("style", "")
+                match = re.search(r"url\('([^']+)'\)", style)
+
+                if match and match.group(1).startswith("http"):
+                    image = match.group(1)
+
+        if not permalink:
+            continue
+
+        permalink = normalize_url(permalink)
+
+        if permalink in seen:
+            continue
+
+        seen.add(permalink)
+
+        # Заголовок: первые 110 символов поста.
+        if len(text) > 110:
+            title = text[:110].rsplit(" ", 1)[0] + "…"
+        else:
+            title = text
+
+        entries.append({
+            "title": title,
+            "url": permalink,
+            "description": text[:1500],
+            "published_ts": published_ts,
+            "image": image,
+        })
+
+    return entries[:35]
+
+
+# ============================================================
 # SOURCE COLLECTION
 # ============================================================
 
@@ -1792,6 +2164,12 @@ def get_entries(source):
 
         elif source["kind"] == "fapi":
             entries = parse_fortnite_api(raw)
+
+        elif source["kind"] == "wt":
+            entries = parse_wt_ru(raw, source["url"])
+
+        elif source["kind"] == "tg":
+            entries = parse_telegram(raw, source)
 
         else:
             entries = parse_html_listing(
@@ -1878,7 +2256,7 @@ def classify(title, description, source):
 
     if (
         re.search(r"\b(promo ?code|redeem code)\b", text)
-        or re.search(r"промокод|код активации", text)
+        or re.search(r"промокод|код активации|инвайт", text)
     ):
         return "code"
 
@@ -2076,6 +2454,68 @@ def publish_post(source, entry, kind, state):
 
 
 # ============================================================
+# PROMO CODE EXTRACTION
+# ============================================================
+
+CODE_KEYWORD_RE = re.compile(
+    r"промокод|подарочн|инвайт|бонус[- ]?код|код активации"
+    r"|invite code|promo code|bonus code|redeem code",
+    re.IGNORECASE,
+)
+
+CODE_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9]{5,19}\b")
+
+# Слова, которые похожи на код, но им не являются.
+CODE_STOPWORDS = {
+    "STEAM", "FREE", "NEW", "UPDATE", "PATCH", "GAME",
+    "EVENT", "SHOP", "NEWS", "BONUS", "CODE", "PROMO",
+    "ROBLOX", "PUBG", "MOBILE", "TANKS", "BLITZ",
+    "THUNDER", "FORTNITE", "LESTA", "GIVEAWAY", "REDEEM",
+    "DISCORD", "TWITCH", "YOUTUBE", "STREAM", "SEASON",
+    "BATTLE", "ROYALE", "ROUNDS", "DEATHMATCH",
+}
+
+
+def extract_promo_codes(text):
+    """
+    Ищет коды рядом со словами «промокод», «инвайт» и т.п.
+    Код = слово капсом из 6-20 латинских символов/цифр
+    в одном предложении с ключевым словом.
+    """
+    if not text:
+        return []
+
+    found = []
+
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if not CODE_KEYWORD_RE.search(sentence):
+            continue
+
+        for token in CODE_TOKEN_RE.findall(sentence):
+            if token in CODE_STOPWORDS:
+                continue
+
+            if token not in found:
+                found.append(token)
+
+    return found
+
+
+def code_registry_key(code):
+    return digest("code|" + code.upper())
+
+
+def code_registry(state):
+    posted = state.get("posted_codes")
+
+    if not isinstance(posted, dict):
+        posted = {}
+        state["posted_codes"] = posted
+
+    return posted
+
+
+# ============================================================
 # NEWS RUNNER
 # ============================================================
 
@@ -2209,6 +2649,30 @@ def run_news():
             ):
                 continue
 
+            # Временные коды: если все коды этой новости
+            # уже публиковались - новость не повторяем.
+            posted_codes = code_registry(state)
+
+            if kind == "code":
+                found_codes = extract_promo_codes(
+                    entry["title"]
+                    + " "
+                    + entry.get("description", "")
+                )
+
+                if found_codes and all(
+                    code_registry_key(code) in posted_codes
+                    for code in found_codes
+                ):
+                    print(
+                        "Skipped news: all promo codes already posted:",
+                        url
+                    )
+
+                    seen.add(key)
+                    stale_marker(state, seen_list, key)
+                    continue
+
             # Лимит Roblox-промокодов: пять за прогон.
             if (
                 source["game"] == "roblox"
@@ -2293,6 +2757,17 @@ def run_news():
                 seen.add(key)
                 seen_list.append(key)
                 count += 1
+
+                # Временные коды из опубликованной новости
+                # попадают в реестр: этот код больше никогда
+                # не повторится ни в новостях, ни в codes.
+                if kind == "code":
+                    for code in extract_promo_codes(
+                        entry["title"]
+                        + " "
+                        + entry.get("description", "")
+                    ):
+                        posted_codes[code_registry_key(code)] = today()
 
                 # Запоминаем нормализованный заголовок
                 # для дедупликации в будущих прогонах.
@@ -2433,523 +2908,3 @@ def news_init():
         f"number_marker_migrated="
         f"{state.get('number_marker_migrated')}"
     )
-
-
-# ============================================================
-# ROBLOX PROMO CODES
-# ============================================================
-# Официальные постоянные коды Roblox (декабрь 2026):
-# единственный браузерный код на roblox.com/redeem - SPIDERCOLA;
-# остальные активируются внутри официальных плейсов
-# Island of Move и Mansion of Wonder. Кодов на робуксы
-# не существует - не публиковать фейковые списки.
-
-ROBLOX_BROWSER_CODES = {
-    "SPIDERCOLA": "Питомец на плечо Spider Cola",
-}
-
-ROBLOX_ISLAND_OF_MOVE_CODES = {
-    "DIY": "Посох Kinetic Staff (спина)",
-    "GETMOVING": "Очки Speedy Shades (лицо)",
-    "SETTINGTHESTAGE": "Рюкзак Build It Backpack (спина)",
-    "STRIKEAPOSE": "Кепка Hustle Hat (голова)",
-    "VICTORYLAP": "Наушники Cardio Cans (голова)",
-    "WORLDALIVE": "Питомец Crystalline Companion (плечо)",
-}
-
-ROBLOX_MANSION_CODES = {
-    "BOARDWALK": "Кольцо Ring of Flames (пояс)",
-    "FXARTIST": "Рюкзак Artist Backpack (спина)",
-    "GLIMMER": "Шляпа Head Slime (голова)",
-    "PARTICLEWIZARD": "Питомец Tomes of the Magus (плечо)",
-    "THINGSGOBOOM": "Аура Ghastly Aura (пояс)",
-}
-
-
-def run_codes():
-    """
-    Публикует одну объединённую тему с актуальными
-    официальными промокодами Roblox. Максимум - один пост
-    в сутки (правило "до пяти кодов за цикл" выполнено
-    объединением в одну публикацию).
-    """
-    state = load_state()
-
-    if state.get("codes_posted") == today():
-        print("Codes post already published today. Skipping.")
-        return
-
-    lines = [
-        "**Активируются на сайте:**",
-        "",
-    ]
-
-    for code, reward in ROBLOX_BROWSER_CODES.items():
-        lines.append(f"`{code}` — {reward}")
-
-    lines += [
-        "",
-        "**Активируются внутри плейса Island of Move:**",
-        "",
-    ]
-
-    for code, reward in ROBLOX_ISLAND_OF_MOVE_CODES.items():
-        lines.append(f"`{code}` — {reward}")
-
-    lines += [
-        "",
-        "**Активируются внутри плейса Mansion of Wonder:**",
-        "",
-    ]
-
-    for code, reward in ROBLOX_MANSION_CODES.items():
-        lines.append(f"`{code}` — {reward}")
-
-    lines += [
-        "",
-        f"Активация браузерных кодов: {ROBLOX_REDEEM_URL}",
-        "",
-        "Кодов на бесплатные робуксы не существует. "
-        "Предложения «генераторов робуксов» — мошенничество.",
-    ]
-
-    embed = {
-        "title": "🎁 АКТИВНЫЕ ПРОМОКОДЫ ROBLOX",
-        "url": ROBLOX_REDEEM_URL,
-        "description": "\n".join(lines)[:4096],
-        "color": KIND_COLORS["code"],
-        "footer": {
-            "text": f"Roblox • Проверено: {today()}"
-        },
-    }
-
-    discord(
-        "POST",
-        f"/channels/{FORUM_ID}/threads",
-        {
-            "name": "🎁 Roblox: активные промокоды",
-            "auto_archive_duration": 1440,
-            "message": {
-                "content": "",
-                "embeds": [embed],
-                "allowed_mentions": {"parse": []},
-            },
-            "applied_tags": [
-                GAME_TAGS["roblox"],
-                TYPE_TAGS["code"],
-            ],
-        },
-    )
-
-    state["codes_posted"] = today()
-    save_state(state)
-
-    print("Published Roblox codes post.")
-
-
-# ============================================================
-# FORTNITE SHOP — рабочая логика сохранена без изменений
-# ============================================================
-
-def run_shop():
-    state = load_state()
-
-    status, raw = request(
-        FORTNITE_SHOP_URL,
-        timeout=30,
-    )
-
-    if status != 200:
-        raise RuntimeError(
-            f"Fortnite shop API HTTP {status}"
-        )
-
-    try:
-        response_data = json.loads(
-            raw.decode("utf-8")
-        )
-    except (
-        UnicodeDecodeError,
-        json.JSONDecodeError
-    ) as error:
-        raise RuntimeError(
-            f"Invalid Fortnite shop API response: {error}"
-        ) from error
-
-    if not isinstance(response_data, dict):
-        raise RuntimeError(
-            "Fortnite shop API returned invalid JSON structure."
-        )
-
-    data = response_data.get("data", {})
-
-    if not isinstance(data, dict):
-        raise RuntimeError(
-            "Fortnite shop API returned invalid data."
-        )
-
-    shop_date = str(
-        data.get("shopDate") or today()
-    )
-
-    today_date = today()
-
-    images_data = data.get("images") or []
-
-    if not isinstance(images_data, list):
-        raise RuntimeError(
-            "Fortnite shop API returned invalid images."
-        )
-
-    images = [
-        item
-        for item in images_data
-        if isinstance(item, str)
-        and item.startswith(("https://", "http://"))
-    ][:4]
-
-    if not images:
-        raise RuntimeError(
-            "Shop API returned no usable images."
-        )
-
-    item_count = data.get(
-        "itemCount",
-        "неизвестно"
-    )
-
-    shop = state.setdefault(
-        "shop",
-        {}
-    )
-
-    if not isinstance(shop, dict):
-        raise RuntimeError(
-            "Invalid shop data in state.json. "
-            "The state file was not modified."
-        )
-
-    try:
-        last_number = max(
-            int(shop.get("last_number", 0) or 0),
-            int(state.get("last_number", 0) or 0),
-        )
-    except (TypeError, ValueError):
-        raise RuntimeError(
-            "Invalid shop counter in state.json. "
-            "The counter was not reset."
-        )
-
-    existing_today = (
-        shop.get("date") == today_date
-    )
-
-    if existing_today:
-        number = max(last_number, 1)
-    else:
-        number = last_number + 1
-
-    shop_title = "**✨ НОВЫЙ МАГАЗИН FORTNITE ✨**"
-
-    embeds = []
-
-    for index, image_url in enumerate(images):
-        embed = {
-            "color": 0x7855FF,
-            "image": {
-                "url": image_url
-            },
-        }
-
-        if index == 0:
-            embed["description"] = (
-                f"{shop_title}\n\n"
-                f"**Дата магазина:** {shop_date}\n"
-                f"**Предметов в магазине:** {item_count}"
-            )
-
-        if index == len(images) - 1:
-            embed["footer"] = {
-                "text": f"#{number}"
-            }
-
-        embeds.append(embed)
-
-    message_content = (
-        "🛒 МАГАЗИН FORTNITE\n"
-        f"||<@&{FORTNITE_ROLE_ID}>||"
-    )
-
-    allowed_mentions = {
-        "roles": [FORTNITE_ROLE_ID]
-    }
-
-    bot_id = get_bot_id()
-
-    thread_id = (
-        str(shop.get("thread_id", ""))
-        if existing_today
-        else ""
-    )
-
-    same_forum = (
-        str(shop.get("forum_id", FORUM_ID))
-        == str(FORUM_ID)
-    )
-
-    create_replacement = bool(
-        thread_id and same_forum
-    )
-
-    if thread_id and same_forum:
-        try:
-            messages = discord(
-                "GET",
-                f"/channels/{thread_id}/messages?limit=1",
-            )
-
-        except RuntimeError as error:
-            if not re.search(
-                r"HTTP 404\b",
-                str(error)
-            ):
-                raise
-
-            print(
-                "Existing Fortnite shop thread not found. "
-                f"Creating replacement #{number}."
-            )
-
-            messages = None
-
-        if messages:
-            message = messages[0]
-
-            message_id = str(
-                message.get("id", "")
-            )
-
-            author_id = str(
-                message.get(
-                    "author",
-                    {}
-                ).get("id", "")
-            )
-
-            if not message_id:
-                raise RuntimeError(
-                    "Discord returned a message without ID."
-                )
-
-            if author_id == bot_id:
-                discord(
-                    "PATCH",
-                    f"/channels/{thread_id}",
-                    {
-                        "name": (
-                            f"🛒 МАГАЗИН FORTNITE — "
-                            f"{today_date}"
-                        )
-                    },
-                )
-
-                discord(
-                    "PATCH",
-                    (
-                        f"/channels/{thread_id}/messages/"
-                        f"{message_id}"
-                    ),
-                    {
-                        "content": message_content,
-                        "embeds": embeds,
-                        "allowed_mentions": allowed_mentions,
-                    },
-                )
-
-                action = "Updated existing bot message"
-
-            else:
-                print(
-                    "Existing message belongs to another author. "
-                    "Posting a new bot message in the same thread."
-                )
-
-                discord(
-                    "POST",
-                    f"/channels/{thread_id}/messages",
-                    {
-                        "content": message_content,
-                        "embeds": embeds,
-                        "allowed_mentions": allowed_mentions,
-                    },
-                )
-
-                discord(
-                    "PATCH",
-                    f"/channels/{thread_id}",
-                    {
-                        "name": (
-                            f"🛒 МАГАЗИН FORTNITE — "
-                            f"{today_date}"
-                        )
-                    },
-                )
-
-                action = "Posted new message in existing thread"
-
-            shop.update({
-                "date": today_date,
-                "thread_id": thread_id,
-                "forum_id": str(FORUM_ID),
-                "last_number": number,
-            })
-
-            state["last_number"] = max(
-                last_number,
-                number,
-            )
-
-            save_state(state)
-
-            print(
-                f"{action}: Fortnite shop #{number}."
-            )
-
-            return
-
-        elif messages == []:
-            print(
-                "Existing Fortnite shop thread has no messages. "
-                "Restoring the post in the same thread."
-            )
-
-            discord(
-                "POST",
-                f"/channels/{thread_id}/messages",
-                {
-                    "content": message_content,
-                    "embeds": embeds,
-                    "allowed_mentions": allowed_mentions,
-                },
-            )
-
-            discord(
-                "PATCH",
-                f"/channels/{thread_id}",
-                {
-                    "name": (
-                        f"🛒 МАГАЗИН FORTNITE — "
-                        f"{today_date}"
-                    )
-                },
-            )
-
-            shop.update({
-                "date": today_date,
-                "thread_id": thread_id,
-                "forum_id": str(FORUM_ID),
-                "last_number": number,
-            })
-
-            state["last_number"] = max(
-                last_number,
-                number,
-            )
-
-            save_state(state)
-
-            print(
-                f"Restored Fortnite shop #{number}."
-            )
-
-            return
-
-    # Новая тема создаётся, если:
-    # - сегодня публикации ещё не было;
-    # - старая тема удалена;
-    # - сохранённая тема относится к другому форуму.
-
-    post = discord(
-        "POST",
-        f"/channels/{FORUM_ID}/threads",
-        {
-            "name": (
-                f"🛒 МАГАЗИН FORTNITE — {today_date}"
-            ),
-            "auto_archive_duration": 1440,
-            "message": {
-                "content": message_content,
-                "embeds": embeds,
-                "allowed_mentions": allowed_mentions,
-            },
-            "applied_tags": [
-                GAME_TAGS["fortnite"],
-                TYPE_TAGS["shop"],
-            ],
-        },
-    )
-
-    shop.update({
-        "date": today_date,
-        "thread_id": str(post["id"]),
-        "forum_id": str(FORUM_ID),
-        "last_number": number,
-    })
-
-    state["last_number"] = max(
-        last_number,
-        number,
-    )
-
-    save_state(state)
-
-    action = (
-        "replacement"
-        if create_replacement
-        else "new post"
-    )
-
-    print(
-        f"Created Fortnite shop {action} #{number}."
-    )
-
-
-# ============================================================
-# ENTRY POINT
-# ============================================================
-
-def main():
-    import sys
-
-    mode = os.environ.get(
-        "BOT_MODE",
-        ""
-    ).lower()
-
-    if not mode:
-        mode = (
-            sys.argv[1].lower().lstrip("-")
-            if len(sys.argv) > 1
-            else "news"
-        )
-
-    if mode == "shop":
-        run_shop()
-
-    elif mode == "news":
-        run_news()
-
-    elif mode == "news-init":
-        news_init()
-
-    elif mode == "codes":
-        run_codes()
-
-    else:
-        raise SystemExit(
-            "Usage: python bot.py shop|news|news-init|codes"
-        )
-
-
-if __name__ == "__main__":
-    main()
