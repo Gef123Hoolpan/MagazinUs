@@ -1,12 +1,13 @@
 {
-  "last_number": 1,
+  "last_number": 2,
   "last_date": "2026-12-15",
   "message_id": "1582438266534105263",
-"shop": {
-  "date": "2026-12-15",
-  "forum_id": "1582450534122659972",
-  "last_number": 1
-},
+  "shop": {
+    "date": "2026-12-16",
+    "forum_id": "1582450534122659972",
+    "last_number": 2,
+    "thread_id": "1582668014837301303"
+  },
   "translation_usage": {
     "date": "2026-12-16",
     "chars": 44994
