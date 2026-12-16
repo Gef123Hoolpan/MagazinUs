@@ -28,6 +28,15 @@ from email.utils import parsedate_to_datetime
 
 from bs4 import BeautifulSoup
 
+# предупреждение «строка похожа на URL» - косметика, шумит лог
+import warnings
+from bs4 import MarkupResemblesLocatorWarning
+
+warnings.filterwarnings(
+    "ignore",
+    category=MarkupResemblesLocatorWarning,
+)
+
 
 # ============================================================
 # CONFIGURATION
@@ -83,6 +92,13 @@ TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
 DESCRIPTION_TRANSLATE_LIMIT = 600
 MAX_POSTS_PER_RUN = 30
+
+# Сколько хэшей seen держим в state.json. Старое всё равно
+# отсекается фильтром свежести, балласт не нужен.
+SEEN_LIMIT = 2500
+
+# Размер кэша переводов (hash -> готовый русский текст).
+TRANSLATION_CACHE_LIMIT = 500
 
 # Отсев старых записей: всё старше N суток не публикуется
 # и помечается просмотренным. Защита от бэклога.
@@ -145,6 +161,34 @@ ROBLOX_REDEEM_URL = "https://www.roblox.com/redeem"
 
 SOURCES = [
     {
+        "game": "lesta",
+        "version": "Мир танков",
+        "name": "Форум «Мир танков»",
+        "url": (
+            "https://forum.tanki.su/forum/47-"
+            "%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8/"
+        ),
+        "kind": "html",
+        "official": True,
+    },
+    {
+        "game": "lesta",
+        "version": "World of Tanks Blitz",
+        "name": "WoT Blitz",
+        "url": "https://wotblitz.com/ru/news",
+        "kind": "html",
+        "official": True,
+    },
+    {
+        "game": "lesta",
+        "version": "World of Tanks Blitz",
+        "name": "WoT Blitz (Steam)",
+        "url": "",
+        "kind": "steam",
+        "appid": 520180,
+        "official": True,
+    },
+    {
         "game": "fortnite",
         "version": "Fortnite",
         "name": "Fortnite",
@@ -195,34 +239,6 @@ SOURCES = [
         "official": True,
     },
     {
-        "game": "lesta",
-        "version": "Мир танков",
-        "name": "Форум «Мир танков»",
-        "url": (
-            "https://forum.tanki.su/forum/47-"
-            "%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8/"
-        ),
-        "kind": "html",
-        "official": True,
-    },
-    {
-        "game": "lesta",
-        "version": "World of Tanks Blitz",
-        "name": "WoT Blitz",
-        "url": "https://wotblitz.com/ru/news",
-        "kind": "html",
-        "official": True,
-    },
-    {
-        "game": "lesta",
-        "version": "World of Tanks Blitz",
-        "name": "WoT Blitz (Steam)",
-        "url": "",
-        "kind": "steam",
-        "appid": 520180,
-        "official": True,
-    },
-    {
         "game": "roblox",
         "version": "Roblox",
         "name": "Roblox DevForum",
@@ -230,6 +246,7 @@ SOURCES = [
         "kind": "rss",
         "official": True,
     },
+
 ]
 
 RUMOUR_SOURCES = [
@@ -639,6 +656,43 @@ def is_safe_source_text(text):
 
 
 # ============================================================
+# TRANSLATION CACHE
+# ============================================================
+
+def translation_cache_get(state, text):
+    """
+    Возвращает сохранённый перевод, если он уже делался.
+    Повторная новость не тратит символы MyMemory.
+    """
+    cache = state.get("translation_cache")
+
+    if not isinstance(cache, dict):
+        return None
+
+    value = cache.get(digest(text))
+
+    return value if isinstance(value, str) and value else None
+
+
+def translation_cache_put(state, text, translated):
+    cache = state.get("translation_cache")
+
+    if not isinstance(cache, dict):
+        cache = {}
+
+    cache[digest(text)] = translated
+
+    # Не даём кэшу расти бесконечно.
+    overflow = len(cache) - TRANSLATION_CACHE_LIMIT
+
+    if overflow > 0:
+        for key in list(cache.keys())[:overflow]:
+            del cache[key]
+
+    state["translation_cache"] = cache
+
+
+# ============================================================
 # TRANSLATION
 # ============================================================
 
@@ -826,6 +880,12 @@ def translate(text, state):
             "Source language is not supported safely."
         )
 
+    cached = translation_cache_get(state, text)
+
+    if cached is not None:
+        print("Translation served from cache.")
+        return cached
+
     parts = []
 
     for part in chunks_by_utf8(text):
@@ -843,6 +903,8 @@ def translate(text, state):
 
     if not is_valid_russian_result(translated):
         return None
+
+    translation_cache_put(state, text, translated)
 
     return translated
 
@@ -1930,12 +1992,30 @@ def publish_post(source, entry, kind, state):
 
 def stale_marker(state, seen_list, key):
     seen_list.append(key)
-    state["seen"] = seen_list[-4000:]
+    state["seen"] = seen_list[-SEEN_LIMIT:]
     save_state(state)
+
+
+def cleanup_translation_failures(state):
+    """
+    Записи сбоев перевода имеют смысл только в день сбоя:
+    на следующий день счётчик попыток начинается заново.
+    """
+    failures = state.get("translation_failures")
+
+    if isinstance(failures, dict) and failures:
+        state["translation_failures"] = {
+            key: record
+            for key, record in failures.items()
+            if isinstance(record, dict)
+            and record.get("date") == today()
+        }
 
 
 def run_news():
     state = load_state()
+
+    cleanup_translation_failures(state)
 
     seen_list = ordered_seen(state)
     seen = set(seen_list)
@@ -2141,7 +2221,7 @@ def run_news():
                         state.get("_roblox_codes_this_run", 0) + 1
                     )
 
-                state["seen"] = seen_list[-4000:]
+                state["seen"] = seen_list[-SEEN_LIMIT:]
 
                 save_state(state)
 
@@ -2158,7 +2238,7 @@ def run_news():
         if count >= MAX_POSTS_PER_RUN:
             break
 
-    state["seen"] = seen_list[-4000:]
+    state["seen"] = seen_list[-SEEN_LIMIT:]
     state.pop("_roblox_codes_this_run", None)
     save_state(state)
 
@@ -2250,7 +2330,7 @@ def news_init():
             f"{len(entries)} entries, {source_new} newly marked."
         )
 
-    state["seen"] = seen_list[-4000:]
+    state["seen"] = seen_list[-SEEN_LIMIT:]
     save_state(state)
 
     print(
