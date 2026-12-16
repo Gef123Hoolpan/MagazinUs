@@ -122,7 +122,21 @@
     "d2b903bb76c81bd4a1bbeb5464d7782542a81f4be8605cfae01a11e8e9564cb0",
     "d762ea73a890e5609bae6dcc68e2bcd483fa2ee13739465b40d83e094246a197",
     "5edbafbd9c3788436c2ea6ca136a93d9a483bfe40f0c25acbfc60dc151f43243",
-    "3d06007fbaa32d95a110bfe38108144d2c5731ff5ca421ac523b25590b757a40"
+    "3d06007fbaa32d95a110bfe38108144d2c5731ff5ca421ac523b25590b757a40",
+    "a16a8b82c58fc309eeeff6342049c69324101bb5c834c5b55526e9e11beeb477",
+    "fd0b3dd928775683a6f86b6701635b44084e6aebd0f2f8b586da7505d2d2ec50",
+    "f540356dde95e207b8e408e866a5a11b663a325aef35629e3e71c691ee29cc66",
+    "ef000d6f1b76d84300e99bd833c7dd35073f8ccb9500e718060c4e9b5017df4c",
+    "b8260b5b88c9aac333028e442753ea3c9bc285cac4460a7881416049812eedd4",
+    "a543010c191d16b8900cee83c89bb5404ed7f7716c836ea7a9305dfa975a1c0b",
+    "8079840886225b745e0456892e03d1961c1dd6fe441a860e125a9319f42ca536",
+    "52c23bee57bee7117aff8d9727cd30c1e49318e9ed0f1881af3ec94115bf4d05",
+    "534e9993cf360a44dfc4115824cb3fda3bb7bf55b41699199c4c2bcee5518adc",
+    "0f0cd5eb7d4b6058f328e16d6f9b0c089a4815b13f53fd76b3e005ec8f0fb6d8",
+    "d8ab71f98271e88cdf9187465d3d054084fb25a069ef512b0e1715896ad38190",
+    "48a652a6d77a276affc5fdbfb02ff5fc9637416a077b04a26e1e9e8b7680d9c8",
+    "4297d429c287dd1780afe9d288568c5c931cea49fa058900620616b260a355e4",
+    "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1"
   ],
   "translation_failures": {
     "91796f60d2429aefb7b990e4ba9188ef5e6c8b1c24aace3974f6281d4637af62": {
@@ -394,7 +408,191 @@
     [
       "war_thunder",
       "встречайте крупное обновление спектр 35 обновление спектр 35 добавляет в игру истребитель f 35"
+    ],
+    [
+      "fortnite",
+      "a new era begins now"
+    ],
+    [
+      "fortnite",
+      "the mask is off"
+    ],
+    [
+      "fortnite",
+      "winterfest returns december 17"
+    ],
+    [
+      "fortnite",
+      "win to become an infinite"
+    ],
+    [
+      "fortnite",
+      "the hammer is down"
+    ],
+    [
+      "fortnite",
+      "message of the day update"
+    ],
+    [
+      "war_thunder",
+      "meet the spectre 35 major update"
+    ],
+    [
+      "war_thunder",
+      "fair play december 2026"
+    ],
+    [
+      "war_thunder",
+      "a new category of decals damage decals"
+    ],
+    [
+      "war_thunder",
+      "the vickers gbt 155 is available at a discount for golden eagles"
+    ],
+    [
+      "war_thunder",
+      "j 35 blue shark"
+    ],
+    [
+      "war_thunder",
+      "the jh 7a prototype discounted for the anniversary of the jh 7 s first flight"
+    ],
+    [
+      "war_thunder",
+      "monthly decals for december"
     ]
   ],
-  "posted_codes": {}
+  "posted_codes": {},
+  "pending_translation": {
+    "a16a8b82c58fc309eeeff6342049c69324101bb5c834c5b55526e9e11beeb477": {
+      "thread_id": "1582759701827817616",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://www.fortnite.com/news?item=dd820290d131",
+      "title_orig": "A New Era Begins Now",
+      "description_orig": "",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "fd0b3dd928775683a6f86b6701635b44084e6aebd0f2f8b586da7505d2d2ec50": {
+      "thread_id": "1582759708287307928",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://www.fortnite.com/news?item=eba56b78e6f7",
+      "title_orig": "The Mask is Off",
+      "description_orig": "A familiar face delivers an exclusive look at Marvel Studios’ Avengers: Doomsday – and Doom’s plans for Reload, coming December 17.",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "f540356dde95e207b8e408e866a5a11b663a325aef35629e3e71c691ee29cc66": {
+      "thread_id": "1582759714477965557",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://www.fortnite.com/news?item=beb1f92f45f0",
+      "title_orig": "Winterfest Returns December 17",
+      "description_orig": "Prepare for festive fun and mischievous merriment when Winterfest kicks off December 17! Mark the date and get ready to unwrap gifts through January 8.",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "ef000d6f1b76d84300e99bd833c7dd35073f8ccb9500e718060c4e9b5017df4c": {
+      "thread_id": "1582759720480018534",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://www.fortnite.com/news?item=c25c29260193",
+      "title_orig": "Win to Become an Infinite",
+      "description_orig": "Welcome to the next era! Lock in a Victory to become an Infinite, then invade an ongoing match with the same loadout and slightly increased shields. Every win raises the Infinite level, and taking a break between matches is always okay: the Run picks up right where it left off.",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "b8260b5b88c9aac333028e442753ea3c9bc285cac4460a7881416049812eedd4": {
+      "thread_id": "1582759726230544495",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://www.fortnite.com/news?item=0d0fb5a28fa7",
+      "title_orig": "The Hammer Is Down",
+      "description_orig": "",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "a543010c191d16b8900cee83c89bb5404ed7f7716c836ea7a9305dfa975a1c0b": {
+      "thread_id": "1582759732995694693",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://www.fortnite.com/news?item=6e18a84edf5a",
+      "title_orig": "Message of the day update",
+      "description_orig": "Commanders, we've moved the Save the World message of the day to appear when you first log into Fortnite!",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "8079840886225b745e0456892e03d1961c1dd6fe441a860e125a9319f42ca536": {
+      "thread_id": "1582759770065084511",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1852363463723805",
+      "title_orig": "Meet the “Spectre 35” Major Update!",
+      "description_orig": "Spectre 35 introduces the F-35 Lightning II jet for all nations aside from the USSR and China, who get the Su-35S and J-35 respectively! These modern jets feature excellent flight performance and advanced air-to-air weaponry, while the F-35 and J-35 feature stealth capabilities, making them supreme contenders in top-tier jet battles. For tank fans, a variety of new armor and vehicles have been added, including the M1134, VN20, and C1 Hitfact Mk.2.",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "52c23bee57bee7117aff8d9727cd30c1e49318e9ed0f1881af3ec94115bf4d05": {
+      "thread_id": "1582759782883008644",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137134235",
+      "title_orig": "Fair Play: December 2026",
+      "description_orig": "",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "534e9993cf360a44dfc4115824cb3fda3bb7bf55b41699199c4c2bcee5518adc": {
+      "thread_id": "1582759792558997627",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133672",
+      "title_orig": "A New Category of Decals: Damage Decals!",
+      "description_orig": "Your tank can now look as if it’s been through a real meat grinder, and come out even tougher! Meet a new type of decal called Damage Decals, these add 3D shell impact damage to your tank armor, like dents, chips and even lodged shells! You can find these new additions in the “Damage Decals” section under the “Decals” category in the customization menu. Since these decals are 3D, you can rotate and scale them using the standard key combinations. The size of each mark can be adjusted between 30...",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "0f0cd5eb7d4b6058f328e16d6f9b0c089a4815b13f53fd76b3e005ec8f0fb6d8": {
+      "thread_id": "1582759800444289057",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137133104",
+      "title_orig": "The Vickers GBT 155 is Available at a Discount for Golden Eagles!",
+      "description_orig": "In 1982, Vickers introduced the GBT 155, a 155 mm howitzer system designed to be mounted on the chassis of various British tanks. While this SPG failed to attract interest from potential buyers, its subsequent development served as the basis for the AS90, which entered service with the British Army in 1992. On December 15th 1998, the UK Ministry of Defence commissioned further enhancements to the AS90 systems. The Vickers GBT 155 is available to purchase with a 30% discount at 3,416 Golden...",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "48a652a6d77a276affc5fdbfb02ff5fc9637416a077b04a26e1e9e8b7680d9c8": {
+      "thread_id": "1582759809772421173",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137129300",
+      "title_orig": "J-35: Blue Shark",
+      "description_orig": "The J-35 is China’s fifth-generation fighter jet and one of the featured aircraft of the Spectre 35 update!J-35: A Jet Fighter for China at Rank IXAt a glance:Stealth technologyAdvanced MAWSNew PL-10 missilesA solid arsenal of precision air-to-surface weapons, including anti-radiation and anti-ship missilesNo built-in gun/fixed-forward armamentIntroducing the J-35!The Chinese J-35 is set to join the ranks of 5th-generation fighters in War Thunder. With high flight performance, stealth technology, state-of-the-art avionics, and precision weaponry, meet the blue shark!Feature Spotlight: StealthLike the American F-35A, the new Chinese J-35 fighter is built using stealth technologies. These include a specific surface geometry, the use of radar-absorbent materials, the placement of some weaponry in internal bays, and the distinctive serrated design for the engine nozzles, all of which serve to reduce the aircraft’s radar cross-section (RCS).Using the J-35 in BattleThe Chinese J-35 is a full-fledged multirole combat aircraft designed for the employment of precision-guided munitions. It features an AESA radar, a targeting system equipped with a thermal imaging channel, a helmet-mounted si...",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "4297d429c287dd1780afe9d288568c5c931cea49fa058900620616b260a355e4": {
+      "thread_id": "1582759819927097366",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137128836",
+      "title_orig": "The JH-7A Prototype Discounted for the Anniversary of the JH-7’s First Flight!",
+      "description_orig": "The JH-7 strike aircraft made its maiden flight on December 14th 1988. It did not enter mass production, where fewer than 20 units were built in total, but work soon began on upgrading the aircraft to expand its strike capabilities. The improved version, designated the JH-7A, remains in service with the Chinese Air Force to this day. The JH-7A Prototype is available to purchase with a 30% discount for 6,860 Golden Eagles! When: From December 14th (11:00 GMT) until December 17th (11:00...",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1": {
+      "thread_id": "1582759829498368082",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137128708",
+      "title_orig": "Monthly Decals for December!",
+      "description_orig": "Hello all! We’re back with the last selection of decals for 2026. We did have a look around for Christmas-y emblems, there were several for some nations but others had almost no documented examples, but we thought we had to include one at least! With submarines joining us very shortly we thought it time to include our first sub decal well, lots more to come there!",
+      "title_ru_done": false,
+      "attempts": 0
+    }
+  }
 }
