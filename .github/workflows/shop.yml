@@ -1,12 +1,10 @@
-
 name: Fortnite Shop
 
 on:
   workflow_dispatch:
-  # Расписание включим после тестирования:
-  # schedule:
-  #   - cron: "10 0 * * *"
-  #   - cron: "15 0 * * *"
+  schedule:
+    - cron: "10 4 * * *"    # 07:10 МСК
+    - cron: "30 16 * * *"   # 19:30 МСК
 
 permissions:
   contents: write
