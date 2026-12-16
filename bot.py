@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Discord Game News Bot
+Магазинус — Discord-бот игровых новостей
 Сбор официальных игровых новостей, перевод на русский,
 публикация в Discord Forum. Плюс магазин Fortnite.
 
@@ -84,7 +84,7 @@ DISCORD_USER_AGENT = (
 
 # Браузерный UA - только для скрейпинга внешних сайтов.
 SCRAPE_USER_AGENT = (
-    "Mozilla/5.0 (compatible; GameNewsBot/2.0; "
+    "Mozilla/5.0 (compatible; MagazinUs/2.0; "
     "+https://github.com/Gef123Hoolpan/fortnite-shop-bot)"
 )
 
