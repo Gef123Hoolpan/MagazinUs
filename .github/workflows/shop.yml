@@ -3,8 +3,8 @@ name: Fortnite Shop
 on:
   workflow_dispatch:
   schedule:
-    - cron: "10 4 * * *"    # 07:10 МСК
-    - cron: "30 16 * * *"   # 19:30 МСК
+    - cron: "10 0 * * *"    # 03:10 МСК — сразу после сброса магазина
+    - cron: "15 0 * * *"    # 03:15 МСК — повторная проверка обновления
 
 permissions:
   contents: write
