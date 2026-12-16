@@ -69,7 +69,6 @@ if not TOKEN:
     )
 
 FORTNITE_ROLE_ID = "1198422975054102649"
-FORTNITE_SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
 
 STATE_FILE = "state.json"
 TZ = ZoneInfo("Europe/Moscow")
@@ -141,9 +140,9 @@ STEAM_NEWS_API = (
     "ISteamNews/GetNewsForApp/v2/"
 )
 
-# AppID в Steam: War Thunder 226250, PUBG 578080.
+# AppID в Steam: War Thunder 236390, PUBG 578080.
 STEAM_APPIDS = {
-    "war_thunder": 226250,
+    "war_thunder": 236390,
     "pubg": 578080,
 }
 
@@ -1742,6 +1741,27 @@ def article_extract(url, expected_title=None):
             )
             return "", ""
 
+    # JSON-LD вынимаем до очистки дерева: decompose
+    # удалит script-теги вместе с разметкой.
+    jsonld_records = []
+
+    for script_tag in soup.select('script[type="application/ld+json"]'):
+        payload_text = script_tag.string or script_tag.get_text()
+
+        try:
+            parsed = json.loads(payload_text or "{}")
+        except Exception:
+            continue
+
+        if isinstance(parsed, dict):
+            jsonld_records.append(parsed)
+        elif isinstance(parsed, list):
+            jsonld_records.extend(
+                item
+                for item in parsed
+                if isinstance(item, dict)
+            )
+
     for tag in soup([
         "script",
         "style",
@@ -1798,62 +1818,87 @@ def article_extract(url, expected_title=None):
         if description:
             break
 
-    # Метаданные принимаются только если страница
-    # сама объявляет себя статьёй.
+    # Мета-теги: требование og:type=article снято —
+    # SPA-сайты (tanki.su) его не выставляют, из-за этого
+    # у части новостей описание терялось и выходила заглушка.
+    # Плюс общий отсев маркетинговых фраз со всего сайта
+    # и проверка на связь описания с заголовком статьи.
     if not description:
-        og_type = soup.select_one(
-            'meta[property="og:type"]'
-        )
+        meta_selectors = [
+            'meta[property="og:description"]',
+            'meta[name="description"]',
+            'meta[name="twitter:description"]',
+        ]
 
-        is_article = (
-            og_type
-            and og_type.get("content", "").lower() == "article"
-        )
+        generic_phrases = [
+            "play free now",
+            "battle royale that pits 100 players",
+            "become the lone survivor",
+            "free-to-play battle royale",
+            "играйте бесплатно прямо сейчас",
+            "станьте единственным выжившим",
+            "высокий урон за выстрел",
+        ]
 
-        if is_article:
-            meta_selectors = [
-                'meta[property="og:description"]',
-                'meta[name="description"]',
-            ]
+        title_tokens = set()
 
-            for selector in meta_selectors:
-                tag = soup.select_one(selector)
+        if expected_title:
+            title_tokens = {
+                token
+                for token in normalize_title(expected_title).split()
+                if len(token) >= 5
+            }
 
-                if not tag or not tag.get("content"):
-                    continue
+        for selector in meta_selectors:
+            tag = soup.select_one(selector)
 
-                description = clean_text(
-                    tag["content"]
+            if not tag or not tag.get("content"):
+                continue
+
+            candidate = clean_text(tag["content"])
+
+            if len(candidate) < 60:
+                continue
+
+            if contains_unsupported_script(candidate):
+                continue
+
+            lowered = candidate.lower()
+
+            if any(phrase in lowered for phrase in generic_phrases):
+                continue
+
+            if title_tokens:
+                description_tokens = set(
+                    normalize_title(candidate).split()
                 )
 
-                if len(description) < 60:
-                    description = ""
+                if not (title_tokens & description_tokens):
+                    print(
+                        "Meta description rejected: unrelated to title."
+                    )
                     continue
 
-                if contains_unsupported_script(description):
-                    description = ""
-                    continue
+            description = candidate[:1400]
+            break
 
-                lowered = description.lower()
+    # JSON-LD как запасной путь (NewsArticle.description).
+    if not description:
+        for record in jsonld_records:
+            if "description" not in record:
+                continue
 
-                generic_phrases = [
-                    "play free now",
-                    "battle royale that pits 100 players",
-                    "become the lone survivor",
-                    "играйте бесплатно прямо сейчас",
-                    "станьте единственным выжившим",
-                    "free-to-play battle royale",
-                ]
+            candidate = clean_text(str(record.get("description", "")))
 
-                if any(
-                    phrase in lowered
-                    for phrase in generic_phrases
-                ):
-                    description = ""
-                    continue
+            if len(candidate) < 60:
+                continue
 
-                description = description[:1400]
-                break
+            if contains_unsupported_script(candidate):
+                continue
+
+            description = candidate[:1400]
+            break
+
 
     image = ""
 
@@ -2137,7 +2182,7 @@ def get_entries(source):
         url = (
             STEAM_NEWS_API
             + f"?appid={source['appid']}"
-            + "&count=20&maxlength=900"
+            + "&l=russian&count=20&maxlength=1200"
         )
     else:
         url = source["url"]
@@ -2683,7 +2728,7 @@ def run_news():
                     0
                 )
 
-                if roblox_code_count >= 5:
+                if roblox_code_count >= CODES_LIMIT_PER_RUN:
                     print(
                         "Roblox code limit reached for this run."
                     )
@@ -3073,6 +3118,429 @@ def run_shop():
         f"Shop summary published. "
         f"Bundles: {len(bundles)}, singles: {singles}."
     )
+
+
+# ============================================================
+# PROMO CODES (все игры)
+# ============================================================
+# Код публикуется ровно один раз навсегда: реестр posted_codes
+# в state.json (game|code). Источник — живые страницы с
+# актуальными кодами; для Лесты дополнительно вечнозелёные
+# словари выше. War Thunder в списке нет: открытых промокодов
+# у Gaijin нет, коды приходят только в новостях (run_news
+# классифицирует их в тег code автоматически).
+# Новый источник: добавить словарь с game/version/name/url —
+# и он подхватится без правки логики.
+
+CODES_LIMIT_PER_RUN = 8
+
+CODE_SOURCES = [
+    {
+        "game": "roblox",
+        "version": "Roblox",
+        "name": "Roblox Wiki (Fandom)",
+        "url": "https://roblox.fandom.com/wiki/Promo_code",
+        "official": False,
+    },
+    {
+        "game": "lesta",
+        "version": "Мир танков",
+        "name": "tanki.su (официальные коды)",
+        "url": "https://tanki.su/ru/content/guide/bonus_codes/",
+        "official": True,
+    },
+    {
+        "game": "lesta",
+        "version": "Tanks Blitz",
+        "name": "WARGM Tanks Blitz коды",
+        "url": "https://wargm.ru/blog/76291/promokody_tanki_blic",
+        "official": False,
+    },
+    {
+        "game": "fortnite",
+        "version": "Fortnite",
+        "name": "WARGM промокоды Fortnite",
+        "url": "https://wargm.ru/promocodes/fortnite",
+        "official": False,
+    },
+    {
+        "game": "pubg",
+        "version": "PUBG Mobile",
+        "name": "Esports.ru промокоды PUBG Mobile",
+        "url": (
+            "https://esports.ru/pubg-mobile/articles/"
+            "promokody-pubg-mobile-2026/"
+        ),
+        "official": False,
+    },
+]
+
+ACTIVATION_HINTS = {
+    "roblox": (
+        "Активировать: roblox.com/redeem или в игре "
+        "(меню подарочных карт)."
+    ),
+    "lesta": (
+        "Активировать: личный кабинет tanki.su / lesta.ru "
+        "→ «Активировать код Lesta». Инвайт-код — только при "
+        "регистрации нового аккаунта."
+    ),
+    "fortnite": (
+        "Активировать: epicgames.com/fortnite/ru/redeem "
+        "после входа в аккаунт Epic."
+    ),
+    "pubg": (
+        "Активировать: pubgmobile.com/redeem — код и ваш "
+        "Character ID. Каждый код срабатывает один раз."
+    ),
+    "war_thunder": (
+        "Активировать: warthunder.com, личный кабинет → "
+        "«Активировать промокод»."
+    ),
+}
+
+CODE_SHAPE_RE = re.compile(r"^[A-Z0-9][A-Z0-9\-_]{2,28}[A-Z0-9]$")
+
+CODE_TOKEN_STOPWORDS = {
+    "CODE", "CODES", "PROMO", "PROMOCODE", "REWARD", "REWARDS",
+    "STATUS", "ACTIVE", "EXPIRED", "WORKING", "GIFT", "ROBLOX",
+    "FORTNITE", "PUBG", "BLITZ", "FREE", "NEW", "GAME", "GAMES",
+    "NEWS", "STEAM", "DISCORD", "TELEGRAM", "TOTAL", "NONE",
+    "TRUE", "FALSE", "GIVEAWAY", "ITEM", "ITEMS", "SHOP", "GET",
+    "NOW", "GOLD", "SILVER", "VBUCKS", "DAILY", "EVENT",
+}
+
+EXPIRED_TEXT_RE = re.compile(
+    r"истёк|истек|устарев|expired|не действ|не работает|недоступен",
+    re.I,
+)
+
+
+def normalize_code_token(value):
+    """
+    Код = капс-токен 4-30 символов из латиницы/цифр (плюс - и _).
+    Чистые числа, слова-шапки таблиц и короткие слова без цифр
+    отсеиваются.
+    """
+    token = clean_text(value).upper().strip()
+    token = token.strip("\"'\"` ")
+
+    if not (4 <= len(token) <= 30):
+        return ""
+
+    if not CODE_SHAPE_RE.match(token):
+        return ""
+
+    if token in CODE_TOKEN_STOPWORDS:
+        return ""
+
+    if token.isdigit():
+        return ""
+
+    if not re.search(r"\d", token) and len(token) < 6:
+        return ""
+
+    return token
+
+
+def heading_expired(element):
+    heading = element.find_previous(["h2", "h3", "h4"])
+
+    if heading:
+        text = clean_text(heading.get_text(" ", strip=True))
+
+        if EXPIRED_TEXT_RE.search(text):
+            return True
+
+    return False
+
+
+def extract_code_items(raw):
+    """
+    Достаёт промокоды из HTML-страниц источников: таблицы
+    (код + награда) и отдельно выделенные теги code/strong/b.
+    Секции и таблицы с пометками об истечении срока
+    пропускаются.
+    """
+    soup = BeautifulSoup(raw, "html.parser")
+
+    for tag in soup(["script", "style", "noscript", "svg", "footer"]):
+        tag.decompose()
+
+    items = []
+
+    for table in soup.select("table"):
+        if heading_expired(table):
+            continue
+
+        for row in table.select("tr"):
+            cells = [
+                clean_text(cell.get_text(" ", strip=True))
+                for cell in row.select("td, th")
+            ]
+            cells = [cell for cell in cells if cell]
+
+            if len(cells) < 2:
+                continue
+
+            if EXPIRED_TEXT_RE.search(" ".join(cells)):
+                continue
+
+            for index, cell in enumerate(cells):
+                code = normalize_code_token(cell)
+
+                if not code:
+                    continue
+
+                reward_parts = cells[:index] + cells[index + 1:]
+                reward = " — ".join(reward_parts)[:300]
+
+                items.append({
+                    "code": code,
+                    "reward": (
+                        reward
+                        or "Награда указана на странице источника."
+                    ),
+                })
+                break
+
+    for tag in soup.select("code, strong, b"):
+        if heading_expired(tag):
+            continue
+
+        code = normalize_code_token(
+            tag.get_text(" ", strip=True)
+        )
+
+        if not code:
+            continue
+
+        parent = tag.parent
+        reward = ""
+
+        if parent:
+            reward = clean_text(
+                parent.get_text(" ", strip=True)
+            )[:300]
+
+        items.append({
+            "code": code,
+            "reward": (
+                reward or "Награда указана на странице источника."
+            ),
+        })
+
+    unique_items = []
+    seen_codes = set()
+
+    for item in items:
+        if item["code"] in seen_codes:
+            continue
+
+        seen_codes.add(item["code"])
+        unique_items.append(item)
+
+    return unique_items[:30]
+
+
+def publish_code_post(source, item, state):
+    """
+    Публикация промокода в форум: теги игры + тег code.
+    Публикация без обязательного перевода: страница кодов
+    на русском отдаёт русский текст; английский текст
+    переводится, при сбое публикуется с пометкой.
+    """
+    code = item["code"]
+    reward = clean_text(item["reward"])
+
+    if not reward:
+        reward = "Награда указана на странице источника."
+
+    if is_mostly_english(reward):
+        try:
+            translated = translate(reward, state)
+        except TranslationUnsupportedError:
+            translated = None
+
+        if translated:
+            reward = translated
+        else:
+            reward = (
+                reward
+                + "\n\n(описание на английском — подробности "
+                "по ссылке ниже)"
+            )
+
+    version = source["version"]
+    hint = ACTIVATION_HINTS.get(source["game"], "")
+
+    description = (
+        f"**Код:** `{code}`\n\n"
+        f"{reward}"
+    )
+
+    if hint:
+        description = description + f"\n\n{hint}"
+
+    embed = {
+        "title": f"🎁 {version}: промокод {code}"[:250],
+        "url": source["url"],
+        "description": description[:4096],
+        "color": KIND_COLORS["code"],
+        "footer": {
+            "text": (
+                f"{source['name']} • {version} • "
+                f"{KIND_LABEL['code']}"
+            )[:250]
+        },
+    }
+
+    payload = {
+        "name": f"🎁 {version}: промокод {code}"[:100],
+        "auto_archive_duration": 1440,
+        "message": {
+            "content": "",
+            "embeds": [embed],
+            "allowed_mentions": {"parse": []},
+        },
+        "applied_tags": [
+            GAME_TAGS[source["game"]],
+            TYPE_TAGS["code"],
+        ],
+    }
+
+    discord(
+        "POST",
+        f"/channels/{FORUM_ID}/threads",
+        payload,
+    )
+
+    print(f"Published code: {version} — {code}")
+
+    return True
+
+
+def run_codes():
+    """
+    Режим codes: сбор промокодов по всем играм и публикация
+    каждого кода ровно один раз навсегда.
+    """
+    state = load_state()
+
+    posted = state.get("posted_codes")
+
+    if not isinstance(posted, dict):
+        posted = {}
+
+    state["posted_codes"] = posted
+
+    evergreen = []
+
+    for code, description in LESTA_EVERGREEN_CODES.items():
+        evergreen.append({
+            "game": "lesta",
+            "version": "Мир танков",
+            "name": "Вечнозелёный код Лесты",
+            "url": LESTA_REDEEM_URL,
+            "code": code,
+            "reward": description,
+        })
+
+    for code, description in TANKS_BLITZ_EVERGREEN_CODES.items():
+        evergreen.append({
+            "game": "lesta",
+            "version": "Tanks Blitz",
+            "name": "Вечнозелёный код Лесты",
+            "url": LESTA_REDEEM_URL,
+            "code": code,
+            "reward": description,
+        })
+
+    published = 0
+    blocked = False
+    dead_sources = 0
+
+    def publish_one(source, item):
+        nonlocal published
+
+        key = code_registry_key(item["code"])
+
+        if key in posted:
+            return
+
+        try:
+            publish_code_post(source, item, state)
+
+        except DiscordBlockedError:
+            nonlocal blocked
+            blocked = True
+            return
+
+        except Exception as error:
+            print(f"Code publish failed: {error}")
+            return
+
+        posted[key] = today()
+        published = published + 1
+        save_state(state)
+        time.sleep(1.0)
+
+    for source in CODE_SOURCES:
+        if blocked or published >= CODES_LIMIT_PER_RUN:
+            break
+
+        status, raw = request(source["url"], timeout=30, retries=2)
+
+        if status != 200 or not raw:
+            print(
+                f"Code source unavailable: {source['name']} "
+                f"HTTP {status}"
+            )
+            dead_sources = dead_sources + 1
+            continue
+
+        try:
+            items = extract_code_items(raw)
+
+        except Exception as error:
+            print(
+                f"Code parse error {source['name']}: {error}"
+            )
+            dead_sources = dead_sources + 1
+            continue
+
+        print(
+            f"{source['name']}: found {len(items)} code candidates."
+        )
+
+        for item in items:
+            if blocked or published >= CODES_LIMIT_PER_RUN:
+                break
+
+            publish_one(source, item)
+
+    if not blocked and published < CODES_LIMIT_PER_RUN:
+        for item in evergreen:
+            if blocked or published >= CODES_LIMIT_PER_RUN:
+                break
+
+            publish_one(item, item)
+
+    if blocked:
+        print("Codes run aborted after Discord block.")
+        send_admin_alert(
+            "⚠️ Бот промокодов остановлен: Discord блокирует "
+            "запросы (40333). Проверьте User-Agent."
+        )
+    else:
+        print(f"Codes run finished. Published: {published}")
+
+        if published == 0 and dead_sources >= len(CODE_SOURCES):
+            send_admin_alert(
+                "⚠️ Бот промокодов: ни один источник кодов не "
+                "ответил. Проверьте лог GitHub Actions."
+            )
+
 
 
 # ============================================================
