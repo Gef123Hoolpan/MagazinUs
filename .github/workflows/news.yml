@@ -1,12 +1,11 @@
-
 name: Game News
 
 on:
   workflow_dispatch:
-  # Расписание включим после тестирования:
-  # schedule:
-  #   - cron: "25 0 * * *"
-  #   - cron: "0 13 * * *"
+  schedule:
+    - cron: "25 4 * * *"    # 07:25 МСК
+    - cron: "0 10 * * *"    # 13:00 МСК
+    - cron: "30 16 * * *"   # 19:30 МСК
 
 permissions:
   contents: write
