@@ -131,7 +131,9 @@
     "48a652a6d77a276affc5fdbfb02ff5fc9637416a077b04a26e1e9e8b7680d9c8",
     "4297d429c287dd1780afe9d288568c5c931cea49fa058900620616b260a355e4",
     "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1",
-    "01c21ee9fbc1ec5a81f8edcbe1efc97c21d3776e63c56e94ac0a6c9ce0eb3a72"
+    "01c21ee9fbc1ec5a81f8edcbe1efc97c21d3776e63c56e94ac0a6c9ce0eb3a72",
+    "208dd617ae2eb70153adc07323aa77a218681ba4c48cedc955001ce4d2c7b1f8",
+    "6cbf1fc9bf7b4e581eb86be59b98a2d82459e7ffc3bd2622fd6eb8a123d57b15"
   ],
   "recent_titles": [
     [
@@ -381,7 +383,7 @@
       "title_orig": "A New Category of Decals: Damage Decals!",
       "description_orig": "Your tank can now look as if it’s been through a real meat grinder, and come out even tougher! Meet a new type of decal called Damage Decals, these add 3D shell impact damage to your tank armor, like dents, chips and even lodged shells! You can find these new additions in the “Damage Decals” section under the “Decals” category in the customization menu. Since these decals are 3D, you can rotate and scale them using the standard key combinations. The size of each mark can be adjusted between 30...",
       "title_ru_done": false,
-      "attempts": 0
+      "attempts": 1
     },
     "0f0cd5eb7d4b6058f328e16d6f9b0c089a4815b13f53fd76b3e005ec8f0fb6d8": {
       "thread_id": "1582759800444289057",
@@ -401,7 +403,7 @@
       "title_orig": "J-35: Blue Shark",
       "description_orig": "The J-35 is China’s fifth-generation fighter jet and one of the featured aircraft of the Spectre 35 update!J-35: A Jet Fighter for China at Rank IXAt a glance:Stealth technologyAdvanced MAWSNew PL-10 missilesA solid arsenal of precision air-to-surface weapons, including anti-radiation and anti-ship missilesNo built-in gun/fixed-forward armamentIntroducing the J-35!The Chinese J-35 is set to join the ranks of 5th-generation fighters in War Thunder. With high flight performance, stealth technology, state-of-the-art avionics, and precision weaponry, meet the blue shark!Feature Spotlight: StealthLike the American F-35A, the new Chinese J-35 fighter is built using stealth technologies. These include a specific surface geometry, the use of radar-absorbent materials, the placement of some weaponry in internal bays, and the distinctive serrated design for the engine nozzles, all of which serve to reduce the aircraft’s radar cross-section (RCS).Using the J-35 in BattleThe Chinese J-35 is a full-fledged multirole combat aircraft designed for the employment of precision-guided munitions. It features an AESA radar, a targeting system equipped with a thermal imaging channel, a helmet-mounted si...",
       "title_ru_done": false,
-      "attempts": 0
+      "attempts": 1
     },
     "4297d429c287dd1780afe9d288568c5c931cea49fa058900620616b260a355e4": {
       "thread_id": "1582759819927097366",
@@ -411,7 +413,7 @@
       "title_orig": "The JH-7A Prototype Discounted for the Anniversary of the JH-7’s First Flight!",
       "description_orig": "The JH-7 strike aircraft made its maiden flight on December 14th 1988. It did not enter mass production, where fewer than 20 units were built in total, but work soon began on upgrading the aircraft to expand its strike capabilities. The improved version, designated the JH-7A, remains in service with the Chinese Air Force to this day. The JH-7A Prototype is available to purchase with a 30% discount for 6,860 Golden Eagles! When: From December 14th (11:00 GMT) until December 17th (11:00...",
       "title_ru_done": false,
-      "attempts": 0
+      "attempts": 1
     },
     "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1": {
       "thread_id": "1582759829498368082",
@@ -421,7 +423,7 @@
       "title_orig": "Monthly Decals for December!",
       "description_orig": "Hello all! We’re back with the last selection of decals for 2026. We did have a look around for Christmas-y emblems, there were several for some nations but others had almost no documented examples, but we thought we had to include one at least! With submarines joining us very shortly we thought it time to include our first sub decal well, lots more to come there!",
       "title_ru_done": false,
-      "attempts": 0
+      "attempts": 1
     },
     "01c21ee9fbc1ec5a81f8edcbe1efc97c21d3776e63c56e94ac0a6c9ce0eb3a72": {
       "thread_id": "1582761615294726257",
@@ -431,7 +433,7 @@
       "title_orig": "Vehicles, Decals and Decorations Await You in the New Year’s Action Movie Event!",
       "description_orig": "Beneath the night sky, a brilliant blossom of an explosion unfolds. Stunt performers go flying, executing rehearsed somersaults in mid-air, while the camera operator captures the stunt from the perfect angle. “Cut! ... That’s a wrap!” War Thunder is packed with explosions and spectacular action. Step into the director’s chair for your own blockbuster with the rewards from our New Year’s event! Along with a player frame, decorations, and decals, you can look forward to four vehicles, including...",
       "title_ru_done": false,
-      "attempts": 0
+      "attempts": 1
     }
   },
   "translation_cache": {
@@ -447,7 +449,18 @@
     "6e18a84edf5aaca967115f2a6581074d4a12d4d71b8ff94a3a0166ba30201616": "Обновление сообщения дня",
     "ad7e75466c50cf656e71e5b139ce6549ec15b200df08a0426d54ddcbda75f863": "Spectre 35 представляет самолет F-35 Lightning II для всех стран, кроме СССР и Китая, которые получают Су-35С и J-35 соответственно! Эти современные самолеты обладают превосходными летными характеристиками и передовым вооружением класса «воздух-воздух», а F-35 и J-35 обладают возможностями малозаметности, что делает их величайшими соперниками в реактивных сражениях высшего уровня. Для любителей танков добавлено множество новой брони и техники, в том числе M1134, VN20 и C1 Hitfact Mk.2.",
     "e794733f83db43770d37cd9277846ca1b78d34fd4b3ec2f0f550e3fb482ee50d": "Встречайте большое обновление «Спектр 35»!",
-    "d476dd51290ee90c09eeb7586ff81eca1cc2e9a7f1ad96b53329446d736de29e": "Честная игра: декабрь 2026 г."
+    "d476dd51290ee90c09eeb7586ff81eca1cc2e9a7f1ad96b53329446d736de29e": "Честная игра: декабрь 2026 г.",
+    "0a0931c05cb8dd61fad33420a7d8a8599c2e6df23e008523fe3dec73e2ede967": "Ваш танк теперь может выглядеть так, как будто он прошел через настоящую мясорубку, и станет еще крепче! Встречайте новый тип декалей под названием Damage Decals. Они добавляют к броне вашего танка трехмерные повреждения от удара снаряда, такие как вмятины, сколы и даже застрявшие снаряды! Вы можете найти эти новые дополнения в разделе «Наклейки повреждений» в категории «Наклейки» в меню настройки. Поскольку эти декали трехмерные, их можно вращать и масштабировать с помощью стандартных комбинаций клавиш. Размер каждой отметки можно регулировать в пределах 30...",
+    "e4de74c047b62a7ee901baf0175bb148784ead93abd70aea339fa578b7d0f8b5": "Новая категория наклеек: наклейки с повреждениями!",
+    "f4f138d1b36ab0758f5ed72e4d03eaeba5fcddd01ce30d58fe96f83c0d783a35": "В 1982 году компания Vickers представила GBT 155 — 155-мм гаубицу, предназначенную для установки на шасси различных британских танков. Хотя эта САУ не вызвала интереса у потенциальных покупателей, ее последующая разработка послужила основой для AS90, поступившей на вооружение британской армии в 1992 году. 15 декабря 1998 года Министерство обороны Великобритании заказало дальнейшее усовершенствование систем AS90. Vickers GBT 155 можно приобрести со скидкой 30% за 3416 золотых...",
+    "4304f517dc8deb08973c0468ca12b1abc1403e1a240d978b1c521e0967af48b1": "J-35 — китайский истребитель пятого поколения и один из представленных самолетов в обновлении Spectre 35!J-35: реактивный истребитель для Китая IX ранга. Краткий обзор: технология малозаметности. Передовые ракеты MAWS. Новые ракеты PL-10. Солидный арсенал высокоточного оружия класса «воздух-поверхность», включая противорадиационные и противокорабельные ракеты. Никакой встроенной пушки и фиксированного переднего вооружения. Представляем J-35! Китайский J-35 пополнит ряды истребителей пятого поколения в War Thunder. Встречайте голубую акулу, обладающую высокими летными характеристиками, технологией «стелс», современной авионикой и высокоточным вооружением! К ним относятся специфическая геометрия поверхности, использование радиопоглощающих материалов, размещение части вооружения во внутренних отсеках, а также характерная зубчатая конструкция сопел двигателей, которые служат для уменьшения радиолокационной эффективности (ЭПР) самолета. Использование J-35 в боюКитайский J-35 представляет собой полноценный многоцелевой боевой самолет, предназначенный для применения высокоточных боеприпасов. Он оснащен радаром АФАР, системой наведения, оснащенной тепловизионным каналом, нашлемным комплексом...",
+    "2f3cc796e0fbe7e753f60146ec6f38cc6058b64be9a16bc2d03ec7ea2c69cc12": "J-35: Синяя акула",
+    "3c4b507083c8de2e0ef5f4b07abf763835b63abc61cb41781e89eadbc424c7a7": "Ударный самолет JH-7 совершил свой первый полет 14 декабря 1988 года. В серийное производство он не поступил, всего было построено менее 20 единиц, но вскоре начались работы по модернизации самолета для расширения его ударных возможностей. Усовершенствованная версия, получившая обозначение JH-7A, остается на вооружении ВВС Китая и по сей день. Прототип JH-7A можно приобрести со скидкой 30% за 6860 Золотых орлов! Когда: С 14 декабря (11:00 по Гринвичу) по 17 декабря (11:00...",
+    "99dbf5735f7bac0cc536f28fa94cfaf22b323c6bd89e42619df601f0790e17cb": "Скидка на прототип JH-7A к годовщине первого полета JH-7!",
+    "40d70daed1039859b97ea01c88c6a9598e9757c55b350f43beb7e46b98ea98a5": "Всем здравствуйте! Мы вернулись с последней подборкой декалей на 2026 год. Мы осмотрели рождественские эмблемы, для некоторых стран их было несколько, но у других почти не было задокументированных примеров, но мы подумали, что нам нужно включить хотя бы одну! Вскоре к нам присоединились подводные лодки, и мы подумали, что пришло время добавить нашу первую вспомогательную декаль, ну и еще много чего впереди!",
+    "f845aacba18cd7ee057c02716c3cbe805b573281cd855f378494e65d45a2af06": "Ежемесячные наклейки на декабрь!",
+    "caa98f6c29c483cadaa9ba029ba1635473ea00b5983bf22711caa7128af74c88": "Под ночным небом раскрывается яркий расцвет взрыва. Актёры летают, выполняя отрепетированные сальто в воздухе, а оператор камеры фиксирует трюк с идеального ракурса. \"Стоп! Это конец!\" War Thunder наполнен взрывами и захватывающими действиями. Садитесь в режиссерское кресло собственного блокбастера с наградами нашего новогоднего мероприятия! Помимо рамки игрока, украшений и декалей, вас ждут четыре автомобиля, в том числе...",
+    "4f58b2a372d2a6e4f036ff27b48a5ef4879c3178130645af586c32740c063ca4": "Транспорт, наклейки и украшения ждут вас в новогоднем боевике!"
   },
   "translation_failures": {}
 }
