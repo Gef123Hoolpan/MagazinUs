@@ -855,12 +855,149 @@ def chunks_by_utf8(
     return result or [text]
 
 
+
+# Браузерный User-Agent для Google: с ботовым UA дата-центровые
+# IP получают 429 почти сразу.
+GOOGLE_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+
+# Пауза между обращениями к Google: снижает частоту 429.
+_TRANSLATE_LAST_CALL = [0.0]
+
+
+def translate_pace():
+    """Не отправляет запросы к Google чаще, чем раз в 0.5 с."""
+    now = time.time()
+    wait = 0.5 - (now - _TRANSLATE_LAST_CALL[0])
+
+    if wait > 0:
+        time.sleep(wait)
+
+    _TRANSLATE_LAST_CALL[0] = time.time()
+
+
+def google_request(url):
+    """GET с браузерным UA и вежливой обработкой ошибок."""
+    translate_pace()
+
+    headers = {
+        "User-Agent": GOOGLE_USER_AGENT,
+        "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+
+    req = urllib.request.Request(url, headers=headers)
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            return response.status, response.read()
+
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        print("Google network error:", error)
+        return 0, b""
+
+
+def google_extract_text(raw):
+    """
+    Достаёт русский текст из ответа любого из форматов:
+    {"sentences": [{"trans": "..."}]} и [[[seg, ...], ...]].
+    """
+    try:
+        obj = json.loads(raw.decode("utf-8", errors="replace"))
+    except Exception as error:
+        print("Google translate parse error:", error)
+        return None
+
+    parts = []
+
+    if isinstance(obj, dict):
+        sentences = obj.get("sentences")
+
+        if isinstance(sentences, list):
+            for sentence in sentences:
+                if isinstance(sentence, dict):
+                    parts.append(str(sentence.get("trans", "")))
+
+    elif isinstance(obj, list) and obj:
+        first = obj[0]
+
+        if isinstance(first, list):
+            for segment in first:
+                if isinstance(segment, list) and segment:
+                    value = segment[0]
+
+                    if isinstance(value, str):
+                        parts.append(value)
+                    elif isinstance(value, list) and value:
+                        parts.append(str(value[0]))
+
+        # запасной проход: ответ уже является плоским
+        # списком сегментов
+        if not parts:
+            for segment in obj:
+                if isinstance(segment, list) and segment:
+                    value = segment[0]
+
+                    if isinstance(value, str):
+                        parts.append(value)
+
+        if isinstance(first, str):
+            parts.append(first)
+
+    translated = clean_text("".join(parts))
+
+    return translated or None
+
+
+def translate_google_endpoint(url, label):
+    status, raw = google_request(url)
+
+    if status == 429:
+        print(f"{label}: rate limited (429).")
+        return None
+
+    if status != 200:
+        print(f"{label}: HTTP {status}")
+        return None
+
+    if not raw:
+        print(f"{label}: empty response.")
+        return None
+
+    translated = google_extract_text(raw)
+
+    if not translated:
+        print(f"{label}: unexpected response shape.")
+        return None
+
+    if contains_unsupported_script(translated):
+        print(f"{label} rejected: CJK characters detected.")
+        return None
+
+    if is_mostly_english(translated):
+        print(f"{label} rejected: result is still mostly English.")
+        return None
+
+    if not is_valid_russian_result(translated):
+        print(f"{label} rejected: result is not valid Russian.")
+        return None
+
+    return translated
+
+
 def translate_google_piece(text, state):
     """
-    Автоматический переводчик без ключей и дневных лимитов:
-    публичный эндпоинт Google Translate. Сегменты ответа
-    склеиваются. При любой ошибке возвращает None -
-    вызывающий код переключается на MyMemory (резерв).
+    Автоматический переводчик без ключей и дневных лимитов.
+    Цепочка: основной Google-эндпоинт (gtx), затем
+    альтернативный клиентский (dict-chrome-ex). При любой
+    ошибке возвращает None - вызывающий код переключается
+    на MyMemory (резерв).
     """
     query = urllib.parse.urlencode({
         "client": "gtx",
@@ -870,62 +1007,29 @@ def translate_google_piece(text, state):
         "q": text,
     })
 
-    url = (
+    result = translate_google_endpoint(
         "https://translate.googleapis.com/"
-        "translate_a/single?"
-        + query
+        "translate_a/single?" + query,
+        "Google translate",
     )
 
-    status, raw = request(
-        url,
-        timeout=20,
-        retries=1,
+    if result is not None:
+        return result
+
+    query_alt = urllib.parse.urlencode({
+        "client": "dict-chrome-ex",
+        "sl": "auto",
+        "tl": "ru",
+        "q": text,
+    })
+
+    result = translate_google_endpoint(
+        "https://clients5.google.com/"
+        "translate_a/single?" + query_alt,
+        "Google translate alt",
     )
 
-    if status != 200:
-        print(f"Google translate HTTP {status}")
-        return None
-
-    try:
-        obj = json.loads(raw.decode("utf-8", errors="replace"))
-    except Exception as error:
-        print("Google translate parse error:", error)
-        return None
-
-    if not isinstance(obj, list) or not obj:
-        print("Google translate: unexpected response shape.")
-        return None
-
-    segments = obj[0]
-
-    if not isinstance(segments, list):
-        print("Google translate: unexpected response shape.")
-        return None
-
-    parts = []
-
-    for segment in segments:
-        if isinstance(segment, list) and segment:
-            parts.append(str(segment[0]))
-
-    translated = clean_text("".join(parts))
-
-    if not translated:
-        return None
-
-    if contains_unsupported_script(translated):
-        print("Google translate rejected: CJK characters detected.")
-        return None
-
-    if is_mostly_english(translated):
-        print("Google translate rejected: result is still mostly English.")
-        return None
-
-    if not is_valid_russian_result(translated):
-        print("Google translate rejected: result is not valid Russian.")
-        return None
-
-    return translated
+    return result
 
 
 def translate_piece(text, state):
