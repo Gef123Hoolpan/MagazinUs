@@ -61,39 +61,47 @@
     "40c686161f2565b5384a15806b4dfc902cf8e917717170810783b5c3b375b275",
     "34020f48cee0c7ab6e1cf3e175aedaeebf3f2ecf637950067fec3f985f747e8b",
     "6cbf1fc9bf7b4e581eb86be59b98a2d82459e7ffc3bd2622fd6eb8a123d57b15",
-    "bea85902f745050e405c2bac7521c71f97bf1dffdd607b4e14a747d96492be34"
+    "bea85902f745050e405c2bac7521c71f97bf1dffdd607b4e14a747d96492be34",
+    "91796f60d2429aefb7b990e4ba9188ef5e6c8b1c24aace3974f6281d4637af62",
+    "6f6d93d79bd83cf014c53acfc4a999dba3b03bcc04da4fad390328bc6f6f111c",
+    "bc4ff7f70f453aee2ce744c6eea1d77757e35060338a208bdb36894b9eaaf19d",
+    "d341aea7f6ed700416b80291b4c4430abebd98ff2df4ecd22f27136ae2291a93",
+    "8f0adc945d7f06bb222885dc840a9489faae1e15c6f9d399361263d8db14e94a",
+    "40e0642ddea47fcd37ef71fe91e45f9be302053a726b79a59a8b9f3c335bfaea",
+    "cc751b3d67ba1f5b85cf86162b320bd7926434ef75ffce8122105d4cc0feb1af",
+    "2e4291b689705ca8db9d49c9fa1729e88237b1d4e8caee3b853c429ff7cbbdbb"
   ],
   "translation_failures": {
     "91796f60d2429aefb7b990e4ba9188ef5e6c8b1c24aace3974f6281d4637af62": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     },
     "6f6d93d79bd83cf014c53acfc4a999dba3b03bcc04da4fad390328bc6f6f111c": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     },
     "bc4ff7f70f453aee2ce744c6eea1d77757e35060338a208bdb36894b9eaaf19d": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     },
     "d341aea7f6ed700416b80291b4c4430abebd98ff2df4ecd22f27136ae2291a93": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     },
     "8f0adc945d7f06bb222885dc840a9489faae1e15c6f9d399361263d8db14e94a": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     },
     "40e0642ddea47fcd37ef71fe91e45f9be302053a726b79a59a8b9f3c335bfaea": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     },
     "cc751b3d67ba1f5b85cf86162b320bd7926434ef75ffce8122105d4cc0feb1af": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     },
     "2e4291b689705ca8db9d49c9fa1729e88237b1d4e8caee3b853c429ff7cbbdbb": {
-      "runs": 1,
+      "runs": 2,
       "date": "2026-12-16"
     }
   },
