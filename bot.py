@@ -3740,7 +3740,7 @@ def run_news():
         )
 
         send_admin_alert(
-            "⚠️ Бот новостей остановлен: Discord блокирует запросы "
+          "⚠️ Магазинус остановлен: Discord блокирует запросы "
             "(40333). Проверьте User-Agent и статус Actions."
         )
 
@@ -3759,7 +3759,7 @@ def run_news():
             and failed_sources > total_sources // 2
         ):
             send_admin_alert(
-                "⚠️ Бот новостей: ни одна публикация за прогон, "
+               "⚠️ Магазинус: ни одна публикация за прогон, "
                 f"источников недоступно: {failed_sources}/{total_sources}. "
                 "Проверьте лог GitHub Actions."
             )
@@ -4676,7 +4676,7 @@ def run_codes():
     if blocked:
         print("Codes run aborted after Discord block.")
         send_admin_alert(
-            "⚠️ Бот промокодов остановлен: Discord блокирует "
+            "⚠️ Магазинус остановлен: Discord блокирует "
             "запросы (40333). Проверьте User-Agent."
         )
     else:
@@ -4684,7 +4684,7 @@ def run_codes():
 
         if published == 0 and dead_sources >= len(CODE_SOURCES):
             send_admin_alert(
-                "⚠️ Бот промокодов: ни один источник кодов не "
+                "⚠️ Магазинус: ни один источник кодов не "
                 "ответил. Проверьте лог GitHub Actions."
             )
 
