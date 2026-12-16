@@ -3953,6 +3953,99 @@ def shop_message_matches(message, date, count, images, number):
     return True
 
 
+def shop_number_from_embeds(message):
+    """
+    Номер публикации из футера «🛒 #N» в embed'ах сообщения.
+    """
+    for embed in message.get("embeds", []):
+        footer = (embed.get("footer") or {}).get("text", "")
+
+        match = re.fullmatch(r"🛒 #(\d+)", footer)
+
+        if match:
+            return int(match.group(1))
+
+    return None
+
+
+def find_shop_thread(bot_id):
+    """
+    Fallback-поиск треда магазина среди активных тредов форума.
+    Ищет треды бота с именем «🛒 МАГАЗИН FORTNITE» и читает их
+    первое сообщение. Возвращает (thread_id, number, shop_date)
+    самого свежего найденного или (None, 0, None).
+    """
+    try:
+        data = discord(
+            "GET",
+            f"/channels/{FORUM_ID}/threads/active",
+        )
+
+    except Exception as error:
+        print("Не удалось получить список тредов форума:", error)
+        return None, 0, None
+
+    best = None
+    highest_number = 0
+
+    for thread in data.get("threads") or []:
+        if str(thread.get("owner_id", "")) != bot_id:
+            continue
+
+        if thread.get("name", "") != "🛒 МАГАЗИН FORTNITE":
+            continue
+
+        thread_id = str(thread.get("id", ""))
+
+        if not thread_id:
+            continue
+
+        try:
+            messages = discord(
+                "GET",
+                f"/channels/{thread_id}/messages?limit=3",
+            )
+
+        except Exception:
+            continue
+
+        for message in messages or []:
+            if message.get("author", {}).get("id") != bot_id:
+                continue
+
+            number = shop_number_from_embeds(message)
+
+            if number is None:
+                continue
+
+            description = ""
+
+            for embed in message.get("embeds", []):
+                if embed.get("title") == "🛒 МАГАЗИН FORTNITE":
+                    description = embed.get("description", "") or ""
+                    break
+
+            date_match = re.search(
+                r"Дата магазина: \*\*(\d{4}-\d{2}-\d{2})\*\*",
+                description,
+            )
+            shop_date = date_match.group(1) if date_match else None
+
+            if number > highest_number:
+                highest_number = number
+                best = (thread_id, number, shop_date)
+
+            break
+
+    if best:
+        print(
+            f"Найден существующий тред магазина: "
+            f"{best[0]} (#{best[1]}, дата {best[2]})."
+        )
+
+    return best or (None, 0, None)
+
+
 def run_shop():
     """
     Магазин Fortnite в картинном формате: сетка изображений
@@ -3961,10 +4054,9 @@ def run_shop():
     тредом с тегами «Fortnite» и «Магазин», пинг роли под
     спойлером.
 
-    Один запуск - одна проверка: если за день магазин обновился,
-    следующий прогон (контрольный в 03:25 МСК) поправит
-    существующий пост вместо создания дубля. Номер публикации
-    хранится в state.json под ключом shop, отдельно от новостей.
+    Если state потерян (сброшен или не сохранился), бот ищет
+    сегодняшний тред магазина среди активных тредов форума
+    и подхватывает его вместо создания дубля.
     """
     state = load_state()
 
@@ -3979,7 +4071,6 @@ def run_shop():
 
     today_string = today()
 
-    # Есть ли уже пост за сегодня и жив ли тред.
     existing_message = None
     number = last_number + 1
 
@@ -3996,6 +4087,44 @@ def run_shop():
             existing_message = None
 
     date, count, images = shop_fetch()
+
+    # State молчит - ищем сегодняшний тред в форуме, чтобы
+    # не плодить дубли.
+    if existing_message is None:
+        bot_id = get_bot_id()
+        found_id, found_number, found_date = find_shop_thread(bot_id)
+
+        if found_id:
+            if found_date == today_string:
+                try:
+                    existing_message = discord(
+                        "GET",
+                        f"/channels/{found_id}/messages/{found_id}",
+                    )
+                    number = found_number or last_number + 1
+                    thread_id = found_id
+
+                    state["shop"] = {
+                        "last_number": number,
+                        "posted_date": today_string,
+                        "thread_id": found_id,
+                    }
+                    save_state(state)
+
+                    print(
+                        "Тред магазина подхвачен из форума, "
+                        "state восстановлен."
+                    )
+
+                except Exception as error:
+                    print("Найденный тред недоступен:", error)
+                    existing_message = None
+
+            else:
+                # Вчерашний тред: номер продолжаем, но пост новый.
+                last_number = max(last_number, found_number)
+                number = last_number + 1
+
     embeds = build_shop_embeds(date, count, images, number)
 
     if existing_message:
