@@ -7,7 +7,7 @@ Discord Game News Bot
 Режимы:
     python bot.py news        - обычный прогон новостей
     python bot.py news-init   - пометить текущие новости как просмотренные (без публикации)
-    python bot.py shop        - магазин Fortnite
+    python bot.py shop        - магазин Fortnite (карточки itemshop.gg)
     python bot.py codes       - промокоды Roblox, «Мира танков» и Tanks Blitz
     python bot.py purge       - удалить все треды форума, созданные ботом
 """
@@ -3839,151 +3839,215 @@ def news_init():
 # FORTNITE SHOP
 # ============================================================
 
-SHOP_API_URL = "https://fortnite-api.com/v2/shop?language=ru"
-SHOP_URL = "https://www.fortnite.com/item-shop"
 
 
-def run_shop():
+ITEMSHOP_API_URL = "https://itemshop.gg/api/v1/shop/fortnite"
+
+
+def shop_fetch():
     """
-    Ежедневная сводка магазина Fortnite по официальному фиду
-    Epic (fortnite-api.com, русские названия). Один раз в сутки.
+    Данные магазина из API itemshop.gg: дата, число предметов
+    и до 10 готовых картинок-коллажей с ценами.
     """
-    state = load_state()
-
-    if state.get("shop_posted") == today():
-        print("Shop already posted today. Skipping.")
-        return
-
-    status, raw = request(SHOP_API_URL, timeout=30, retries=2)
+    status, raw = request(
+        ITEMSHOP_API_URL,
+        timeout=60,
+        retries=2,
+    )
 
     if status != 200 or not raw:
-        print(f"Shop source unavailable: HTTP {status}")
-        return
+        raise RuntimeError(
+            f"ItemShop API unavailable: HTTP {status}"
+        )
 
     try:
         obj = json.loads(raw.decode("utf-8"))
 
     except ValueError as error:
-        print(f"Shop JSON parse error: {error}")
-        return
+        raise RuntimeError(f"ItemShop JSON parse error: {error}")
 
-    data = obj.get("data", {})
+    data = obj.get("data") or {}
+    images = data.get("images") or []
 
-    if not isinstance(data, dict):
-        return
+    if not images:
+        raise RuntimeError("API не вернул изображения магазина.")
 
-    entries = data.get("entries", [])
+    if not all(
+        isinstance(url, str) and url.startswith(("https://", "http://"))
+        for url in images
+    ):
+        raise RuntimeError("API вернул некорректные ссылки на изображения.")
 
-    if not isinstance(entries, list) or not entries:
-        print("Shop feed is empty.")
-        return
+    date = data.get("shopDate")
+    count = data.get("itemCount")
 
-    bundles = []
-    seen_bundle_names = set()
-    singles = 0
-    prices = []
+    if date is None or count is None:
+        raise RuntimeError("API вернул неполные данные магазина.")
 
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
+    return date, count, images[:10]
+
+
+def build_shop_embeds(date, count, images, number):
+    """
+    Картинки магазина в embed'ы Discord. Первый embed - шапка
+    с датой и числом предметов, последний - счётчик публикаций.
+    """
+    embeds = []
+
+    for index, image_url in enumerate(images):
+        embed = {
+            "color": 0x7855FF,
+            "image": {"url": image_url},
+        }
+
+        if index == 0:
+            embed["title"] = "🛒 МАГАЗИН FORTNITE"
+            embed["description"] = (
+                f"📅 Дата магазина: **{date}**\n"
+                f"🎁 Всего предметов: **{count}**"
+            )
+
+        if index == len(images) - 1:
+            embed["footer"] = {"text": f"🛒 #{number}"}
+
+        embeds.append(embed)
+
+    return embeds
+
+
+def shop_message_matches(message, date, count, images, number):
+    """
+    Проверка: пост в треде уже показывает ровно этот магазин
+    с этим номером публикации. Экономит патчи и пинги.
+    """
+    embeds = message.get("embeds", [])
+
+    if len(embeds) != len(images) or not embeds:
+        return False
+
+    expected_description = (
+        f"📅 Дата магазина: **{date}**\n"
+        f"🎁 Всего предметов: **{count}**"
+    )
+
+    if embeds[0].get("description") != expected_description:
+        return False
+
+    old_images = [
+        (embed.get("image") or {}).get("url")
+        for embed in embeds
+    ]
+
+    if old_images != images:
+        return False
+
+    expected_footer = f"🛒 #{number}"
+
+    if (embeds[-1].get("footer") or {}).get("text") != expected_footer:
+        return False
+
+    for embed in embeds[:-1]:
+        if embed.get("footer"):
+            return False
+
+    return True
+
+
+def run_shop():
+    """
+    Магазин Fortnite в картинном формате: сетка изображений
+    из itemshop.gg с ценами, шапка с датой и числом предметов,
+    счётчик публикаций «🛒 #N». Пост живёт в форуме отдельным
+    тредом с тегами «Fortnite» и «Магазин», пинг роли под
+    спойлером.
+
+    Один запуск - одна проверка: если за день магазин обновился,
+    следующий прогон (контрольный в 03:25 МСК) поправит
+    существующий пост вместо создания дубля. Номер публикации
+    хранится в state.json под ключом shop, отдельно от новостей.
+    """
+    state = load_state()
+
+    shop_state = state.get("shop")
+
+    if not isinstance(shop_state, dict):
+        shop_state = {}
+
+    last_number = int(shop_state.get("last_number", 0))
+    posted_date = shop_state.get("posted_date")
+    thread_id = shop_state.get("thread_id")
+
+    today_string = today()
+
+    # Есть ли уже пост за сегодня и жив ли тред.
+    existing_message = None
+    number = last_number + 1
+
+    if posted_date == today_string and thread_id:
+        try:
+            existing_message = discord(
+                "GET",
+                f"/channels/{thread_id}/messages/{thread_id}",
+            )
+            number = last_number or 1
+
+        except Exception as error:
+            print("Сохранённый тред магазина недоступен:", error)
+            existing_message = None
+
+    date, count, images = shop_fetch()
+    embeds = build_shop_embeds(date, count, images, number)
+
+    if existing_message:
+        if shop_message_matches(
+            existing_message, date, count, images, number
+        ):
+            print(
+                f"Магазин не изменился. "
+                f"Публикация #{number} актуальна."
+            )
+            return
+
+        if number == last_number:
+            new_content = existing_message.get("content", "")
+
+        else:
+            new_content = "🔄 **МАГАЗИН ОБНОВЛЁН**"
 
         try:
-            price = int(entry.get("finalPrice", 0))
-
-        except (TypeError, ValueError):
-            price = 0
-
-        bundle = entry.get("bundle")
-
-        if isinstance(bundle, dict) and bundle.get("name"):
-            name = clean_text(str(bundle["name"]))
-
-            if name and name not in seen_bundle_names:
-                seen_bundle_names.add(name)
-
-                image = ""
-
-                if isinstance(
-                    bundle.get("image"),
-                    str
-                ) and bundle["image"].startswith("http"):
-                    image = bundle["image"]
-
-                item = entry.get("item", {})
-
-                if not image and isinstance(item, dict):
-                    images = item.get("images", {})
-
-                    if isinstance(images, dict):
-                        candidate = (
-                            images.get("featured")
-                            or images.get("icon")
-                            or ""
-                        )
-
-                        if candidate.startswith("http"):
-                            image = candidate
-
-                bundles.append({
-                    "name": name,
-                    "price": price,
-                    "image": image,
-                })
-
-            continue
-
-        if price > 0:
-            singles += 1
-            prices.append(price)
-
-    lines = []
-
-    if bundles:
-        lines.append("**Наборы и бандлы:**")
-        lines.append("")
-
-        for bundle in bundles[:12]:
-            lines.append(
-                f"• {bundle['name']} — {bundle['price']} в-баксов"
+            discord(
+                "PATCH",
+                f"/channels/{thread_id}/messages/{thread_id}",
+                {
+                    "content": new_content,
+                    "embeds": embeds,
+                    "allowed_mentions": {"parse": []},
+                },
             )
 
-        if len(bundles) > 12:
-            lines.append(
-                f"• …и ещё {len(bundles) - 12} наборов"
-            )
+            print(f"Публикация #{number} обновлена!")
+            return
 
-        lines.append("")
+        except Exception as error:
+            print("Не удалось обновить пост, создаю новый:", error)
+            existing_message = None
+            number = last_number + 1
+            embeds = build_shop_embeds(date, count, images, number)
 
-    if prices:
-        lines.append(
-            f"Одиночных предметов: {singles}. "
-            f"Цены: от {min(prices)} до {max(prices)} в-баксов."
-        )
+    content = (
+        f"||<@&{FORTNITE_ROLE_ID}>||\n"
+        "✨ **НОВЫЙ МАГАЗИН FORTNITE** ✨"
+    )
 
-    embed = {
-        "title": "🛒 Магазин Fortnite на сегодня",
-        "url": SHOP_URL,
-        "description": "\n".join(lines)[:3900],
-        "color": 0x9B59B6,
-        "footer": {
-            "text": f"Обновлено: {data.get('date', today())}"
-        },
-    }
-
-    if bundles and bundles[0]["image"]:
-        embed["image"] = {"url": bundles[0]["image"]}
-
-    discord(
+    created = discord(
         "POST",
         f"/channels/{FORUM_ID}/threads",
         {
-            "name": "🛒 Магазин Fortnite на сегодня",
+            "name": "🛒 МАГАЗИН FORTNITE",
             "auto_archive_duration": 1440,
             "message": {
-                "content": (
-                    f"<@&{FORTNITE_ROLE_ID}>"
-                ),
-                "embeds": [embed],
+                "content": content,
+                "embeds": embeds,
                 "allowed_mentions": {"parse": ["roles"]},
             },
             "applied_tags": [
@@ -3993,13 +4057,38 @@ def run_shop():
         },
     )
 
-    state["shop_posted"] = today()
+    new_thread_id = created.get("id")
+
+    if not new_thread_id:
+        raise RuntimeError("Discord не вернул ID созданного треда.")
+
+    state["shop"] = {
+        "last_number": number,
+        "posted_date": today_string,
+        "thread_id": new_thread_id,
+    }
     save_state(state)
 
-    print(
-        f"Shop summary published. "
-        f"Bundles: {len(bundles)}, singles: {singles}."
-    )
+    print(f"Создана новая публикация #{number}!")
+    print("Дата магазина:", date)
+    print("Изображений:", len(images))
+
+
+def shop_safe():
+    """
+    Обёртка: при сбое itemshop.gg алерт в админ-канал
+    и ошибка в лог, чтобы прогон был помечен как упавший.
+    """
+    try:
+        run_shop()
+
+    except Exception as error:
+        print("Shop error:", error)
+        send_admin_alert(
+            "⚠️ **Ошибка публикации магазина Fortnite**\n"
+            f"Описание: `{str(error)[:1200]}`"
+        )
+        raise
 
 
 # ============================================================
@@ -4519,7 +4608,7 @@ def main():
         news_init()
 
     elif mode == "shop":
-        run_shop()
+        shop_safe()
 
     elif mode == "codes":
         run_codes()
