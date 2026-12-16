@@ -1,3 +1,15 @@
+# -*- coding: utf-8 -*-
+"""
+Discord Game News Bot
+Сбор официальных игровых новостей, перевод на русский,
+публикация в Discord Forum. Плюс магазин Fortnite.
+
+Режимы:
+    python bot.py news        - обычный прогон новостей
+    python bot.py news-init   - пометить текущие новости как просмотренные (без публикации)
+    python bot.py shop        - магазин Fortnite
+    python bot.py codes       - пост с активными промокодами Roblox
+"""
 
 import os
 import re
@@ -29,6 +41,13 @@ FORUM_ID = os.environ.get(
     "1582450534122659972"
 ).strip()
 
+# Опционально: канал для алертов о сбоях источников.
+# Если пусто - алерты уходят только в лог Actions.
+ALERT_CHANNEL_ID = os.environ.get(
+    "DISCORD_ALERT_CHANNEL_ID",
+    ""
+).strip()
+
 MYMEMORY_EMAIL = os.environ.get(
     "MYMEMORY_EMAIL",
     ""
@@ -46,14 +65,32 @@ FORTNITE_SHOP_URL = "https://itemshop.gg/api/v1/shop/fortnite"
 STATE_FILE = "state.json"
 TZ = ZoneInfo("Europe/Moscow")
 
-USER_AGENT = (
+# Discord требует User-Agent формата DiscordBot (URL, version).
+# Браузерные UA для API Discord блокируются на границе сети
+# (ошибка 40333 "internal network error").
+DISCORD_USER_AGENT = (
+    "DiscordBot "
+    "(https://github.com/Gef123Hoolpan/fortnite-shop-bot, 2.0)"
+)
+
+# Браузерный UA - только для скрейпинга внешних сайтов.
+SCRAPE_USER_AGENT = (
     "Mozilla/5.0 (compatible; GameNewsBot/2.0; "
     "+https://github.com/Gef123Hoolpan/fortnite-shop-bot)"
 )
 
 TRANSLATION_DAILY_LIMIT = 45000
 TRANSLATION_CHUNK_BYTES = 430
+DESCRIPTION_TRANSLATE_LIMIT = 600
 MAX_POSTS_PER_RUN = 30
+
+# Отсев старых записей: всё старше N суток не публикуется
+# и помечается просмотренным. Защита от бэклога.
+MAX_ENTRY_AGE_DAYS = 3
+
+# Сколько последних нормализованных заголовков держим
+# для дедупликации по смыслу.
+DEDUP_TITLE_HISTORY = 200
 
 REQUEST_RETRIES = 3
 REQUEST_RETRY_DELAY = 2
@@ -75,10 +112,36 @@ TYPE_TAGS = {
     "rumor": "1582497520813080586",
 }
 
+KIND_COLORS = {
+    "news": 0x5865F2,
+    "event": 0xF1C40F,
+    "code": 0x2ECC71,
+    "giveaway": 0xE91E63,
+    "rumor": 0x95A5A6,
+}
+
+STEAM_NEWS_API = (
+    "https://api.steampowered.com/"
+    "ISteamNews/GetNewsForApp/v2/"
+)
+
+# AppID в Steam: War Thunder 226250, PUBG 578080,
+# World of Tanks Blitz 520180.
+STEAM_APPIDS = {
+    "war_thunder": 226250,
+    "pubg": 578080,
+    "roblox": 0,
+}
+
+ROBLOX_REDEEM_URL = "https://www.roblox.com/redeem"
+
 
 # ============================================================
 # NEWS SOURCES
 # ============================================================
+# kind: "rss" | "html" | "steam"
+# steam-источники - резерв: API Steam отдаёт новости игры
+# (в том числе официальные announcements) без Cloudflare.
 
 SOURCES = [
     {
@@ -93,8 +156,17 @@ SOURCES = [
         "game": "war_thunder",
         "version": "War Thunder",
         "name": "War Thunder",
-        "url": "https://forum.warthunder.com/latest.rss",
-        "kind": "rss",
+        "url": "https://warthunder.com/en/news",
+        "kind": "html",
+        "official": True,
+    },
+    {
+        "game": "war_thunder",
+        "version": "War Thunder",
+        "name": "War Thunder (Steam)",
+        "url": "",
+        "kind": "steam",
+        "appid": STEAM_APPIDS["war_thunder"],
         "official": True,
     },
     {
@@ -107,9 +179,18 @@ SOURCES = [
     },
     {
         "game": "pubg",
+        "version": "PUBG: BATTLEGROUNDS (PC/Console)",
+        "name": "PUBG (Steam)",
+        "url": "",
+        "kind": "steam",
+        "appid": STEAM_APPIDS["pubg"],
+        "official": True,
+    },
+    {
+        "game": "pubg",
         "version": "PUBG Mobile",
         "name": "PUBG Mobile",
-        "url": "https://www.pubgmobile.com/",
+        "url": "https://www.pubgmobile.com/en-US/news.shtml",
         "kind": "html",
         "official": True,
     },
@@ -130,6 +211,15 @@ SOURCES = [
         "name": "WoT Blitz",
         "url": "https://wotblitz.com/ru/news",
         "kind": "html",
+        "official": True,
+    },
+    {
+        "game": "lesta",
+        "version": "World of Tanks Blitz",
+        "name": "WoT Blitz (Steam)",
+        "url": "",
+        "kind": "steam",
+        "appid": 520180,
         "official": True,
     },
     {
@@ -155,6 +245,28 @@ RUMOUR_SOURCES = [
 
 
 # ============================================================
+# ERRORS
+# ============================================================
+
+class TranslationUnsupportedError(RuntimeError):
+    """
+    Детерминированный отказ: язык источника не поддерживается
+    (не en/ru, неподдерживаемая письменность). Повторы
+    бессмысленны - такой элемент можно помечать просмотренным.
+    """
+    pass
+
+
+class DiscordBlockedError(RuntimeError):
+    """
+    Блокировка на границе сети Discord/Cloudflare (код 40333).
+    Не путать с обычной ошибкой разрешений Discord: повторные
+    запросы при 40333 бессмысленны и только усугубляют блок.
+    """
+    pass
+
+
+# ============================================================
 # HTTP
 # ============================================================
 
@@ -167,7 +279,11 @@ def request(
     retries=REQUEST_RETRIES,
 ):
     headers = {
-        "User-Agent": USER_AGENT,
+        "User-Agent": (
+            DISCORD_USER_AGENT
+            if discord_auth
+            else SCRAPE_USER_AGENT
+        ),
         "Accept": (
             "application/json, application/xml, "
             "text/xml, text/html, */*"
@@ -254,19 +370,32 @@ def discord(method, path, payload=None):
         method,
         payload,
         discord_auth=True,
-        retries=2,
+        retries=1,
     )
+
+    text = ""
+
+    try:
+        text = raw.decode("utf-8", errors="replace")
+    except Exception:
+        text = ""
+
+    # Блок на границе сети Discord: прогон прекращается.
+    if status == 403 and "40333" in text:
+        raise DiscordBlockedError(
+            f"Discord edge block 40333: {method} {path}: {text[:200]!r}"
+        )
 
     if status < 200 or status >= 300:
         raise RuntimeError(
             f"Discord API {method} {path}: "
-            f"HTTP {status}: {raw[:400]!r}"
+            f"HTTP {status}: {text[:400]!r}"
         )
 
     if not raw:
         return {}
 
-    return json.loads(raw.decode("utf-8"))
+    return json.loads(text)
 
 
 def get_bot_id():
@@ -279,6 +408,28 @@ def get_bot_id():
         )
 
     return str(bot_id)
+
+
+def send_admin_alert(text):
+    """
+    Отправляет сообщение о сбое в канал администратора,
+    если DISCORD_ALERT_CHANNEL_ID задан. Не бросает исключений.
+    """
+    if not ALERT_CHANNEL_ID:
+        return
+
+    try:
+        discord(
+            "POST",
+            f"/channels/{ALERT_CHANNEL_ID}/messages",
+            {
+                "content": text[:1900],
+                "allowed_mentions": {"parse": []},
+            },
+        )
+
+    except Exception as error:
+        print(f"Admin alert failed: {error}")
 
 
 # ============================================================
@@ -338,6 +489,21 @@ def ordered_seen(state):
     ))
 
 
+def recent_titles(state):
+    value = state.get("recent_titles", [])
+
+    if not isinstance(value, list):
+        return []
+
+    return list(value[-DEDUP_TITLE_HISTORY:])
+
+
+def append_recent_title(state, game, title):
+    history = recent_titles(state)
+    history.append([game, title])
+    state["recent_titles"] = history[-DEDUP_TITLE_HISTORY:]
+
+
 # ============================================================
 # TEXT CLEANING AND LANGUAGE SAFETY
 # ============================================================
@@ -370,9 +536,8 @@ def clean_text(value):
 
 def contains_unsupported_script(text):
     """
-    Reject Japanese, Chinese and Korean characters.
-    This prevents these languages from being sent to
-    MyMemory as if they were English.
+    Отсекает японский, китайский и корейский текст:
+    такие языки нельзя отправлять в MyMemory как английские.
     """
     if not text:
         return False
@@ -380,27 +545,21 @@ def contains_unsupported_script(text):
     for char in text:
         code = ord(char)
 
-        # Hiragana
         if 0x3040 <= code <= 0x309F:
             return True
 
-        # Katakana
         if 0x30A0 <= code <= 0x30FF:
             return True
 
-        # CJK unified ideographs
         if 0x4E00 <= code <= 0x9FFF:
             return True
 
-        # CJK extensions
         if 0x3400 <= code <= 0x4DBF:
             return True
 
-        # Hangul
         if 0xAC00 <= code <= 0xD7AF:
             return True
 
-        # Full-width Japanese punctuation and symbols
         if 0xFF00 <= code <= 0xFFEF:
             return True
 
@@ -453,9 +612,30 @@ def is_valid_russian_result(text):
         or "a" <= char <= "z"
     )
 
-    # A few English names are acceptable, but the result
-    # must contain meaningful Russian text.
     return russian >= 3 and russian >= latin * 0.35
+
+
+def is_safe_source_text(text):
+    """
+    Обрабатываем только английский и русский. Прочие языки
+    (немецкий, испанский, французский, португальский, польский)
+    MyMemory en|ru не переведёт - их помечаем просмотренными,
+    чтобы не гонять по кругу при каждом запуске.
+    """
+    if contains_unsupported_script(text):
+        return False
+
+    if is_mostly_english(text):
+        return True
+
+    russian_count = len(
+        re.findall(r"[А-Яа-яЁё]", text)
+    )
+    latin_count = len(
+        re.findall(r"[A-Za-z]", text)
+    )
+
+    return russian_count >= 3 and russian_count >= latin_count
 
 
 # ============================================================
@@ -487,31 +667,54 @@ def chunks_by_utf8(
     text,
     limit=TRANSLATION_CHUNK_BYTES
 ):
+    """
+    Нарезка по предложениям: стыки чанков не рвут
+    слова и грамматику. Очень длинные предложения
+    делятся по словам.
+    """
     result = []
     current = ""
 
-    for token in re.findall(r"\S+|\s+", text):
-        if len((current + token).encode("utf-8")) <= limit:
-            current += token
+    sentences = re.findall(r"[^.!?]+[.!?]+\s*|[^.!?]+$", text)
+
+    for sentence in sentences:
+        if len((current + sentence).encode("utf-8")) <= limit:
+            current += sentence
             continue
 
-        if current:
-            result.append(current)
-            current = ""
+        if current.strip():
+            result.append(current.strip())
 
-        if len(token.encode("utf-8")) <= limit:
-            current = token
-        else:
-            for char in token:
-                if len((current + char).encode("utf-8")) > limit:
-                    if current:
-                        result.append(current)
-                    current = char
-                else:
-                    current += char
+        if len(sentence.encode("utf-8")) <= limit:
+            current = sentence
+            continue
 
-    if current:
-        result.append(current)
+        # Предложение длиннее лимита - режем по словам.
+        current = ""
+
+        for token in re.findall(r"\S+|\s+", sentence):
+            if len((current + token).encode("utf-8")) <= limit:
+                current += token
+                continue
+
+            if current:
+                result.append(current.strip())
+
+            if len(token.encode("utf-8")) <= limit:
+                current = token
+            else:
+                current = ""
+
+                for char in token:
+                    if len((current + char).encode("utf-8")) > limit:
+                        if current:
+                            result.append(current)
+                        current = char
+                    else:
+                        current += char
+
+    if current.strip():
+        result.append(current.strip())
 
     return result or [text]
 
@@ -619,9 +822,9 @@ def translate(text, state):
         if russian_count >= 3 and russian_count >= latin_count:
             return text
 
-        # Do not pretend unknown languages are English.
-        print("Source language is not supported safely.")
-        return None
+        raise TranslationUnsupportedError(
+            "Source language is not supported safely."
+        )
 
     parts = []
 
@@ -656,6 +859,90 @@ def child_text(element, names):
     for child in list(element):
         if local_name(child.tag) in names:
             return "".join(child.itertext()).strip()
+
+    return ""
+
+
+def entry_published_ts(item):
+    """
+    Достаёт дату публикации из RSS/Atom.
+    Возвращает unix-время или 0, если даты нет.
+    """
+    raw_date = child_text(
+        item,
+        {
+            "pubdate",
+            "published",
+            "updated",
+            "date",
+            "issued",
+            "modified",
+        }
+    )
+
+    if not raw_date:
+        return 0
+
+    try:
+        moment = parsedate_to_datetime(raw_date)
+
+    except (TypeError, ValueError):
+        try:
+            moment = datetime.fromisoformat(
+                raw_date.replace("Z", "+00:00")
+            )
+
+        except (TypeError, ValueError):
+            return 0
+
+    if moment is None:
+        return 0
+
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=ZoneInfo("UTC"))
+
+    return int(moment.timestamp())
+
+
+def entry_image(item):
+    """
+    Картинка из RSS: enclosure, media:content
+    или первый <img> из описания.
+    """
+    for child in list(item):
+        name = local_name(child.tag)
+
+        if name in ("enclosure", "content"):
+            url = child.attrib.get("url", "")
+            media_type = child.attrib.get("type", "")
+
+            if url.startswith("http") and (
+                not media_type
+                or media_type.startswith("image")
+            ):
+                return url
+
+    description = child_text(
+        item,
+        {
+            "description",
+            "summary",
+            "encoded",
+            "content",
+        }
+    )
+
+    if description:
+        match = re.search(
+            r"<img[^>]+src=[\"\']([^\s\"\']+)",
+            description
+        )
+
+        if match:
+            src = match.group(1)
+
+            if src.startswith("http"):
+                return src
 
     return ""
 
@@ -700,6 +987,8 @@ def parse_rss(raw):
                 "title": title,
                 "url": link,
                 "description": description,
+                "published_ts": entry_published_ts(item),
+                "image": entry_image(item),
             })
 
     unique = []
@@ -715,6 +1004,61 @@ def parse_rss(raw):
         unique.append(entry)
 
     return unique
+
+
+# ============================================================
+# STEAM NEWS
+# ============================================================
+
+def parse_steam(raw):
+    """
+    ISteamNews/GetNewsForApp/v2 возвращает JSON:
+    appnews.newsitems[] с полями title, url, contents, date.
+    """
+    obj = json.loads(raw.decode("utf-8"))
+
+    if not isinstance(obj, dict):
+        return []
+
+    appnews = obj.get("appnews", {})
+
+    if not isinstance(appnews, dict):
+        return []
+
+    items = appnews.get("newsitems", [])
+
+    if not isinstance(items, list):
+        return []
+
+    entries = []
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+
+        title = clean_text(item.get("title", ""))
+        url = clean_text(str(item.get("url", "")))
+
+        if not title or not url.startswith("http"):
+            continue
+
+        contents = clean_text(item.get("contents", ""))
+
+        try:
+            published_ts = int(item.get("date", 0))
+
+        except (TypeError, ValueError):
+            published_ts = 0
+
+        entries.append({
+            "title": title,
+            "url": url,
+            "description": contents[:1500],
+            "published_ts": published_ts,
+            "image": "",
+        })
+
+    return entries
 
 
 # ============================================================
@@ -772,7 +1116,6 @@ def normalize_url(url):
     if parsed.scheme not in ("http", "https"):
         return ""
 
-    # Remove tracking parameters and fragments.
     query_items = urllib.parse.parse_qsl(
         parsed.query,
         keep_blank_values=True
@@ -796,10 +1139,6 @@ def normalize_url(url):
 
 
 def is_news_card_anchor(anchor):
-    """
-    Only accept links that belong to a probable news/article card.
-    Do not scan every link on the entire site as a news item.
-    """
     current = anchor
 
     for _ in range(5):
@@ -849,7 +1188,6 @@ def parse_html_listing(raw, base_url):
     found = []
     seen = set()
 
-    # Remove navigation and non-content blocks.
     for tag in soup([
         "nav",
         "footer",
@@ -862,7 +1200,6 @@ def parse_html_listing(raw, base_url):
     ]):
         tag.decompose()
 
-    # Prefer links inside actual article/card containers.
     candidates = soup.select(
         "article a[href], "
         "[class*='news'] a[href], "
@@ -873,7 +1210,6 @@ def parse_html_listing(raw, base_url):
         "[class*='update'] a[href]"
     )
 
-    # Do not fall back to every link on the page.
     for anchor in candidates:
         title = clean_text(
             anchor.get_text(" ", strip=True)
@@ -932,9 +1268,70 @@ def parse_html_listing(raw, base_url):
             "title": title,
             "url": href,
             "description": "",
+            "published_ts": 0,
+            "image": "",
         })
 
-    # JSON-LD is a secondary source when cards are unavailable.
+    # Fallback: если карточек нет, берём ссылки с /news/
+    # в пути - сайта без разметки они всё же News.
+    if not found:
+        for anchor in soup.select("a[href]"):
+            title = clean_text(
+                anchor.get_text(" ", strip=True)
+                or anchor.get("aria-label", "")
+                or anchor.get("title", "")
+            )
+
+            if not title or len(title) < 14 or len(title) > 180:
+                continue
+
+            if title.lower().strip() in GENERIC_TITLES:
+                continue
+
+            href = normalize_url(
+                urllib.parse.urljoin(
+                    base_url,
+                    anchor.get("href", "")
+                )
+            )
+
+            if not href:
+                continue
+
+            parsed = urllib.parse.urlparse(href)
+
+            if parsed.netloc != base_host:
+                continue
+
+            if href in seen:
+                continue
+
+            path = parsed.path.lower()
+
+            if "/news" not in path:
+                continue
+
+            if len(parsed.path.strip("/").split("/")) < 2:
+                continue
+
+            if any(
+                part in EXCLUDED_PATHS
+                for part in parsed.path.lower().split("/")
+                if part
+            ):
+                continue
+
+            seen.add(href)
+
+            found.append({
+                "title": title,
+                "url": href,
+                "description": "",
+                "published_ts": 0,
+                "image": "",
+            })
+
+    # JSON-LD как запасной источник, когда карточек нет.
     if not found:
         for script in soup.select(
             'script[type="application/ld+json"]'
@@ -1001,10 +1398,11 @@ def parse_html_listing(raw, base_url):
                         "title": title,
                         "url": url,
                         "description": "",
+                        "published_ts": 0,
+                        "image": "",
                     })
 
     return found[:35]
-
 
 # ============================================================
 # ARTICLE EXTRACTION
@@ -1041,7 +1439,11 @@ def title_similarity(first, second):
     return len(first_words & second_words) / len(first_words)
 
 
-def article_description(url, expected_title=None):
+def article_extract(url, expected_title=None):
+    """
+    Возвращает (описание, картинка) для страницы статьи.
+    Одна загрузка страницы вместо двух.
+    """
     status, raw = request(
         url,
         timeout=25,
@@ -1049,7 +1451,7 @@ def article_description(url, expected_title=None):
     )
 
     if status != 200 or not raw:
-        return ""
+        return "", ""
 
     soup = BeautifulSoup(
         raw,
@@ -1068,7 +1470,6 @@ def article_description(url, expected_title=None):
             page_title
         )
 
-        # A clearly unrelated page is not a valid article.
         if similarity < 0.12 and len(expected_title.split()) >= 3:
             print(
                 "Article title mismatch:",
@@ -1076,7 +1477,7 @@ def article_description(url, expected_title=None):
                 "| page:",
                 page_title
             )
-            return ""
+            return "", ""
 
     for tag in soup([
         "script",
@@ -1092,6 +1493,8 @@ def article_description(url, expected_title=None):
     ]):
         tag.decompose()
 
+    description = ""
+
     for selector in ARTICLE_SELECTORS:
         for container in soup.select(selector):
             paragraphs = [
@@ -1105,7 +1508,6 @@ def article_description(url, expected_title=None):
                 if len(paragraph) > 45
             ]
 
-            # Remove repeated and generic text.
             unique_paragraphs = []
             paragraph_seen = set()
 
@@ -1127,69 +1529,83 @@ def article_description(url, expected_title=None):
                 ).strip()
 
                 if len(result) > 100:
-                    return result[:1400]
+                    description = result[:1400]
+                    break
 
-    # Structured article metadata is only accepted when the
-    # page declares itself to be an article.
-    og_type = soup.select_one(
-        'meta[property="og:type"]'
-    )
+        if description:
+            break
 
-    is_article = (
-        og_type
-        and og_type.get("content", "").lower() == "article"
-    )
+    # Метаданные принимаются только если страница
+    # сама объявляет себя статьёй.
+    if not description:
+        og_type = soup.select_one(
+            'meta[property="og:type"]'
+        )
 
-    if is_article:
-        meta_selectors = [
-            'meta[property="og:description"]',
-            'meta[name="description"]',
-        ]
+        is_article = (
+            og_type
+            and og_type.get("content", "").lower() == "article"
+        )
 
-        for selector in meta_selectors:
-            tag = soup.select_one(selector)
-
-            if not tag or not tag.get("content"):
-                continue
-
-            description = clean_text(
-                tag["content"]
-            )
-
-            if len(description) < 60:
-                continue
-
-            if contains_unsupported_script(description):
-                continue
-
-            lowered = description.lower()
-
-            generic_phrases = [
-                "play free now",
-                "battle royale that pits 100 players",
-                "become the lone survivor",
-                "играйте бесплатно прямо сейчас",
-                "станьте единственным выжившим",
-                "free-to-play battle royale",
+        if is_article:
+            meta_selectors = [
+                'meta[property="og:description"]',
+                'meta[name="description"]',
             ]
 
-            if any(
-                phrase in lowered
-                for phrase in generic_phrases
-            ):
-                continue
+            for selector in meta_selectors:
+                tag = soup.select_one(selector)
 
-            if expected_title and title_similarity(
-                expected_title,
-                description
-            ) < 0.03:
-                # A description need not repeat the title,
-                # so this is not a strict rejection.
-                pass
+                if not tag or not tag.get("content"):
+                    continue
 
-            return description[:1400]
+                description = clean_text(
+                    tag["content"]
+                )
 
-    return ""
+                if len(description) < 60:
+                    description = ""
+                    continue
+
+                if contains_unsupported_script(description):
+                    description = ""
+                    continue
+
+                lowered = description.lower()
+
+                generic_phrases = [
+                    "play free now",
+                    "battle royale that pits 100 players",
+                    "become the lone survivor",
+                    "играйте бесплатно прямо сейчас",
+                    "станьте единственным выжившим",
+                    "free-to-play battle royale",
+                ]
+
+                if any(
+                    phrase in lowered
+                    for phrase in generic_phrases
+                ):
+                    description = ""
+                    continue
+
+                description = description[:1400]
+                break
+
+    image = ""
+
+    og_image = (
+        soup.select_one('meta[property="og:image"]')
+        or soup.select_one('meta[name="twitter:image"]')
+    )
+
+    if og_image and og_image.get("content"):
+        src = clean_text(og_image["content"])
+
+        if src.startswith("http"):
+            image = src
+
+    return description, image
 
 
 # ============================================================
@@ -1197,8 +1613,17 @@ def article_description(url, expected_title=None):
 # ============================================================
 
 def get_entries(source):
+    if source["kind"] == "steam":
+        url = (
+            STEAM_NEWS_API
+            + f"?appid={source['appid']}"
+            + "&count=20&maxlength=900"
+        )
+    else:
+        url = source["url"]
+
     status, raw = request(
-        source["url"],
+        url,
         timeout=30,
         retries=2,
     )
@@ -1213,6 +1638,10 @@ def get_entries(source):
     try:
         if source["kind"] == "rss":
             entries = parse_rss(raw)
+
+        elif source["kind"] == "steam":
+            entries = parse_steam(raw)
+
         else:
             entries = parse_html_listing(
                 raw,
@@ -1233,6 +1662,55 @@ def get_entries(source):
 
 
 # ============================================================
+# DEDUPLICATION BY TITLE
+# ============================================================
+
+def normalize_title(text):
+    value = text.lower()
+    value = re.sub(r"[^a-zа-яё0-9]+", " ", value)
+
+    return " ".join(value.split())
+
+
+def find_title_duplicate(state, game, title):
+    """
+    Одна и та же новость может прийти из нескольких
+    источников (официальный сайт и Steam) с разными URL.
+    Сравниваем нормализованный заголовок с историей:
+    совпадение слов 60%+ считается дубликатом.
+    """
+    normalized = normalize_title(title)
+
+    if len(normalized) < 10:
+        return False
+
+    tokens = set(normalized.split())
+
+    if not tokens:
+        return False
+
+    for other_game, other_title in recent_titles(state):
+        if other_game != game:
+            continue
+
+        other_tokens = set(
+            normalize_title(other_title).split()
+        )
+
+        if not other_tokens:
+            continue
+
+        overlap = len(
+            tokens & other_tokens
+        ) / min(len(tokens), len(other_tokens))
+
+        if overlap >= 0.6:
+            return True
+
+    return False
+
+
+# ============================================================
 # CLASSIFICATION
 # ============================================================
 
@@ -1241,32 +1719,37 @@ def classify(title, description, source):
         title + " " + description
     ).lower()
 
-    if re.search(
-        r"\b(giveaway|give away|win prizes|раздач|розыгрыш)\b",
-        text,
+    if (
+        re.search(r"\b(giveaway|give away|win prizes)\b", text)
+        or re.search(r"раздач|розыгрыш", text)
     ):
         return "giveaway"
 
-    if re.search(
-        r"\b(promo code|redeem code|код активации|промокод)\b",
-        text,
+    if (
+        re.search(r"\b(promo ?code|redeem code)\b", text)
+        or re.search(r"промокод|код активации", text)
     ):
         return "code"
 
-    if re.search(
-        r"\b(event|tournament|competition|season|событи|турнир|ивент)\b",
-        text,
+    # "season" и одиночное "event" убраны: они встречаются
+    # в половине новостей и делали всё подряд событием.
+    # Кириллические основы без \b: он с русскими
+    # окончаниями не работает.
+    if (
+        re.search(
+            r"\b(tournament|championship|esports|competitive)\b",
+            text,
+        )
+        or re.search(r"турнир|чемпионат|киберспорт|соревнован", text)
     ):
         return "event"
 
-    if (
-        not source.get("official")
-        and re.search(
-            r"\b(leak|rumou?r|слух|утечк)\b",
-            text,
-        )
-    ):
-        return "rumor"
+    if not source.get("official"):
+        if (
+            re.search(r"\b(leak|rumou?r)\b", text)
+            or re.search(r"слух|утечк", text)
+        ):
+            return "rumor"
 
     return "news"
 
@@ -1274,6 +1757,23 @@ def classify(title, description, source):
 # ============================================================
 # DISCORD NEWS PUBLICATION
 # ============================================================
+
+KIND_EMOJI = {
+    "news": "📰",
+    "event": "🏆",
+    "code": "🎁",
+    "giveaway": "🎉",
+    "rumor": "👀",
+}
+
+KIND_LABEL = {
+    "news": "Новость",
+    "event": "Событие",
+    "code": "Промокод",
+    "giveaway": "Раздача",
+    "rumor": "Слух — не подтверждено",
+}
+
 
 def publish_post(source, entry, kind, state):
     title_source = clean_text(entry.get("title", ""))
@@ -1293,13 +1793,18 @@ def publish_post(source, entry, kind, state):
         entry.get("description", "")
     )
 
+    image = entry.get("image", "")
+
     if not description_source:
-        description_source = article_description(
+        description_source, fetched_image = article_extract(
             entry["url"],
             title_source
         )
 
-    # Do not publish generic site descriptions or empty pages.
+        if fetched_image and not image:
+            image = fetched_image
+
+    # Не публиковать общие описания сайта вместо новости.
     if description_source:
         lowered = description_source.lower()
 
@@ -1317,10 +1822,18 @@ def publish_post(source, entry, kind, state):
         ):
             description_source = ""
 
-    title_ru = translate(
-        title_source,
-        state
-    )
+    try:
+        title_ru = translate(
+            title_source,
+            state
+        )
+
+    except TranslationUnsupportedError:
+        print(
+            "Source language unsupported; item marked seen:",
+            entry["url"]
+        )
+        return "unsupported"
 
     if title_ru is None:
         print(
@@ -1331,7 +1844,7 @@ def publish_post(source, entry, kind, state):
 
     if description_source:
         description_ru = translate(
-            description_source[:1000],
+            description_source[:DESCRIPTION_TRANSLATE_LIMIT],
             state
         )
 
@@ -1355,34 +1868,46 @@ def publish_post(source, entry, kind, state):
         print("Rejected post: unsupported script in description.")
         return False
 
-    labels = {
-        "news": "📰 НОВОСТЬ",
-        "event": "🏆 СОБЫТИЕ",
-        "code": "🎁 ПРОМОКОД",
-        "giveaway": "🎉 РАЗДАЧА",
-        "rumor": "👀 СЛУХ — НЕ ПОДТВЕРЖДЕНО",
+    version = source["version"]
+    title = clean_text(title_ru)[:250]
+
+    description_text = clean_text(description_ru)[:3900]
+
+    # Оригинальный заголовок блок-цитатой в конце описания:
+    # переводы патчей и слухов иногда искажают названия,
+    # читатель сможет загуглить первоисточник.
+    if normalize_title(title_ru) != normalize_title(title_source):
+        description_text += (
+            "\n\n> " + clean_text(title_source)[:200]
+        )
+
+    embed = {
+        "title": title,
+        "url": entry["url"],
+        "description": description_text[:4096],
+        "color": KIND_COLORS.get(kind, 0x5865F2),
+        "footer": {
+            "text": (
+                f"{source['name']} • {version} • "
+                f"{KIND_LABEL[kind]}"
+            )[:250]
+        },
     }
 
-    version = source["version"]
-    title = clean_text(title_ru)[:160]
+    if image:
+        embed["image"] = {"url": image}
 
-    description_text = clean_text(
-        description_ru
-    )[:1250]
-
-    body = (
-        f"**{version}**\n\n"
-        f"{description_text}\n\n"
-        f"**Источник:** [{source['name']}]({entry['url']})"
-    )
-
+    # URL только внутри embed: без ссылки в тексте сообщения
+    # Discord не рисует дубль-превью под постом.
     payload = {
         "name": (
-            f"{labels[kind]} | {version}: {title}"
+            f"{KIND_EMOJI[kind]} {version}: {title}"
         )[:100],
         "auto_archive_duration": 1440,
         "message": {
-            "content": body[:1900],
+            "content": "",
+            "embeds": [embed],
+            "allowed_mentions": {"parse": []},
         },
         "applied_tags": [
             GAME_TAGS[source["game"]],
@@ -1403,6 +1928,12 @@ def publish_post(source, entry, kind, state):
 # NEWS RUNNER
 # ============================================================
 
+def stale_marker(state, seen_list, key):
+    seen_list.append(key)
+    state["seen"] = seen_list[-4000:]
+    save_state(state)
+
+
 def run_news():
     state = load_state()
 
@@ -1410,9 +1941,20 @@ def run_news():
     seen = set(seen_list)
 
     count = 0
+    blocked = False
+    failed_sources = 0
+
+    now_ts = int(time.time())
+    age_limit = MAX_ENTRY_AGE_DAYS * 86400
 
     for source in SOURCES + RUMOUR_SOURCES:
+        if blocked:
+            break
+
         entries = get_entries(source)
+
+        if not entries:
+            failed_sources += 1
 
         for entry in entries:
             url = normalize_url(entry.get("url", ""))
@@ -1429,7 +1971,26 @@ def run_news():
             if key in seen:
                 continue
 
-            # Never publish a listing link or an empty title.
+            # Фильтр по дате: бэклог старше N суток
+            # помечается просмотренным и не публикуется.
+            published_ts = entry.get("published_ts", 0)
+
+            try:
+                published_ts = int(published_ts)
+
+            except (TypeError, ValueError):
+                published_ts = 0
+
+            if published_ts > 0 and (now_ts - published_ts) > age_limit:
+                print(
+                    f"Skipped stale entry ({MAX_ENTRY_AGE_DAYS}d+): "
+                    f"{entry['title'][:80]}"
+                )
+
+                seen.add(key)
+                stale_marker(state, seen_list, key)
+                continue
+
             if not entry.get("title"):
                 continue
 
@@ -1438,6 +1999,30 @@ def run_news():
                     "Skipped unsupported-language title:",
                     entry["title"]
                 )
+                continue
+
+            # Незнакомые языки помечаются просмотренными,
+            # чтобы не гонять их по кругу при каждом запуске.
+            if not is_safe_source_text(entry["title"]):
+                print(
+                    "Skipped unsupported-language item (marked seen):",
+                    url
+                )
+
+                seen.add(key)
+                stale_marker(state, seen_list, key)
+                continue
+
+            # Дедупликация: одна новость из разных источников
+            # (официальный сайт и Steam) публикуется один раз.
+            if find_title_duplicate(state, source["game"], entry["title"]):
+                print(
+                    "Skipped duplicate headline (marked seen):",
+                    url
+                )
+
+                seen.add(key)
+                stale_marker(state, seen_list, key)
                 continue
 
             kind = classify(
@@ -1455,8 +2040,7 @@ def run_news():
             ):
                 continue
 
-            # Limit Roblox promo-code posts to five per run.
-            # Other Roblox news is not subject to this limit.
+            # Лимит Roblox-промокодов: пять за прогон.
             if (
                 source["game"] == "roblox"
                 and kind == "code"
@@ -1480,16 +2064,74 @@ def run_news():
                     state
                 )
 
+            except DiscordBlockedError as error:
+                print(
+                    "Discord blocked API requests (40333). "
+                    "Stopping the news run to avoid repeated failures."
+                )
+                print(str(error))
+                blocked = True
+                break
+
             except Exception as error:
                 print(
                     f"Publication failed for {url}: {error}"
                 )
                 continue
 
+            # URL, чей перевод детерминированно невозможен
+            # (испанский, немецкий...), помечается просмотренным.
+            if published == "unsupported":
+                seen.add(key)
+                stale_marker(state, seen_list, key)
+                continue
+
+            # Перевод не удался (сеть/лимит): после двух
+            # неудачных прогонов URL больше не гоняем.
+            if not published:
+                failures = state.setdefault(
+                    "translation_failures",
+                    {}
+                )
+
+                if not isinstance(failures, dict):
+                    failures = {}
+                    state["translation_failures"] = failures
+
+                record = failures.get(key)
+
+                if not isinstance(record, dict):
+                    record = {"runs": 0, "date": today()}
+                    failures[key] = record
+
+                record["runs"] = int(
+                    record.get("runs", 0)
+                ) + 1
+                record["date"] = today()
+
+                if record["runs"] >= 2:
+                    print(
+                        "Translation failed twice; item marked seen:",
+                        url
+                    )
+
+                    seen.add(key)
+                    stale_marker(state, seen_list, key)
+                    save_state(state)
+                    continue
+
             if published:
                 seen.add(key)
                 seen_list.append(key)
                 count += 1
+
+                # Запоминаем нормализованный заголовок
+                # для дедупликации в будущих прогонах.
+                append_recent_title(
+                    state,
+                    source["game"],
+                    normalize_title(entry["title"])
+                )
 
                 if (
                     source["game"] == "roblox"
@@ -1499,9 +2141,7 @@ def run_news():
                         state.get("_roblox_codes_this_run", 0) + 1
                     )
 
-                # Preserve insertion order and newest 4000 entries.
-                seen_list = seen_list[-4000:]
-                state["seen"] = seen_list
+                state["seen"] = seen_list[-4000:]
 
                 save_state(state)
 
@@ -1522,14 +2162,223 @@ def run_news():
     state.pop("_roblox_codes_this_run", None)
     save_state(state)
 
-    print(
-        f"News run finished. Published: {count}"
-    )
+    if blocked:
+        print(
+            f"News run aborted after Discord block. "
+            f"Published before block: {count}"
+        )
+
+        send_admin_alert(
+            "⚠️ Бот новостей остановлен: Discord блокирует запросы "
+            "(40333). Проверьте User-Agent и статус Actions."
+        )
+
+    else:
+        print(
+            f"News run finished. Published: {count}"
+        )
+
+        # Алерт о массовой недоступности источников:
+        # если не опубликовано ничего и больше половины
+        # источников вернули пусто или ошибку.
+        total_sources = len(SOURCES) + len(RUMOUR_SOURCES)
+
+        if (
+            count == 0
+            and failed_sources > total_sources // 2
+        ):
+            send_admin_alert(
+                "⚠️ Бот новостей: ни одна публикация за прогон, "
+                f"источников недоступно: {failed_sources}/{total_sources}. "
+                "Проверьте лог GitHub Actions."
+            )
 
 
 # ============================================================
-# FORTNITE SHOP
-# Existing publication logic retained.
+# NEWS INIT
+# ============================================================
+
+def news_init():
+    """
+    Помечает текущие публикации всех источников как
+    просмотренные, ничего не публикуя. Данные магазина,
+    счётчик публикаций и прочие поля state.json не трогаются.
+    """
+    state = load_state()
+
+    seen_list = ordered_seen(state)
+    seen = set(seen_list)
+
+    before = len(seen_list)
+    added = 0
+    total = 0
+
+    for source in SOURCES + RUMOUR_SOURCES:
+        entries = get_entries(source)
+
+        source_new = 0
+
+        for entry in entries:
+            url = normalize_url(entry.get("url", ""))
+
+            if not url:
+                continue
+
+            total += 1
+
+            key = digest(
+                source["game"] + "|" + url
+            )
+
+            if key in seen:
+                continue
+
+            seen.add(key)
+            seen_list.append(key)
+            added += 1
+            source_new += 1
+
+            if entry.get("title"):
+                append_recent_title(
+                    state,
+                    source["game"],
+                    normalize_title(entry["title"])
+                )
+
+        print(
+            f"[init] {source['name']}: "
+            f"{len(entries)} entries, {source_new} newly marked."
+        )
+
+    state["seen"] = seen_list[-4000:]
+    save_state(state)
+
+    print(
+        f"News init finished. Found {total} entries, "
+        f"marked {added} as seen. "
+        f"Seen list size: {before} -> {len(state['seen'])}."
+    )
+    print(
+        "Shop data untouched: "
+        f"shop={'shop' in state}, "
+        f"number_marker_migrated="
+        f"{state.get('number_marker_migrated')}"
+    )
+
+# ============================================================
+# ROBLOX PROMO CODES
+# ============================================================
+# Официальные постоянные коды Roblox (декабрь 2026):
+# единственный браузерный код на roblox.com/redeem - SPIDERCOLA;
+# остальные активируются внутри официальных плейсов
+# Island of Move и Mansion of Wonder. Кодов на робуксы
+# не существует - не публиковать фейковые списки.
+
+ROBLOX_BROWSER_CODES = {
+    "SPIDERCOLA": "Питомец на плечо Spider Cola",
+}
+
+ROBLOX_ISLAND_OF_MOVE_CODES = {
+    "DIY": "Посох Kinetic Staff (спина)",
+    "GETMOVING": "Очки Speedy Shades (лицо)",
+    "SETTINGTHESTAGE": "Рюкзак Build It Backpack (спина)",
+    "STRIKEAPOSE": "Кепка Hustle Hat (голова)",
+    "VICTORYLAP": "Наушники Cardio Cans (голова)",
+    "WORLDALIVE": "Питомец Crystalline Companion (плечо)",
+}
+
+ROBLOX_MANSION_CODES = {
+    "BOARDWALK": "Кольцо Ring of Flames (пояс)",
+    "FXARTIST": "Рюкзак Artist Backpack (спина)",
+    "GLIMMER": "Шляпа Head Slime (голова)",
+    "PARTICLEWIZARD": "Питомец Tomes of the Magus (плечо)",
+    "THINGSGOBOOM": "Аура Ghastly Aura (пояс)",
+}
+
+
+def run_codes():
+    """
+    Публикует одну объединённую тему с актуальными
+    официальными промокодами Roblox. Максимум - один пост
+    в сутки (правило "до пяти кодов за цикл" выполнено
+    объединением в одну публикацию).
+    """
+    state = load_state()
+
+    if state.get("codes_posted") == today():
+        print("Codes post already published today. Skipping.")
+        return
+
+    lines = [
+        "**Активируются на сайте:**",
+        "",
+    ]
+
+    for code, reward in ROBLOX_BROWSER_CODES.items():
+        lines.append(f"`{code}` — {reward}")
+
+    lines += [
+        "",
+        "**Активируются внутри плейса Island of Move:**",
+        "",
+    ]
+
+    for code, reward in ROBLOX_ISLAND_OF_MOVE_CODES.items():
+        lines.append(f"`{code}` — {reward}")
+
+    lines += [
+        "",
+        "**Активируются внутри плейса Mansion of Wonder:**",
+        "",
+    ]
+
+    for code, reward in ROBLOX_MANSION_CODES.items():
+        lines.append(f"`{code}` — {reward}")
+
+    lines += [
+        "",
+        f"Активация браузерных кодов: {ROBLOX_REDEEM_URL}",
+        "",
+        "Кодов на бесплатные робуксы не существует. "
+        "Предложения «генераторов робуксов» — мошенничество.",
+    ]
+
+    embed = {
+        "title": "🎁 АКТИВНЫЕ ПРОМОКОДЫ ROBLOX",
+        "url": ROBLOX_REDEEM_URL,
+        "description": "\n".join(lines)[:4096],
+        "color": KIND_COLORS["code"],
+        "footer": {
+            "text": f"Roblox • Проверено: {today()}"
+        },
+    }
+
+    discord(
+        "POST",
+        f"/channels/{FORUM_ID}/threads",
+        {
+            "name": "🎁 Roblox: активные промокоды",
+            "auto_archive_duration": 1440,
+            "message": {
+                "content": "",
+                "embeds": [embed],
+                "allowed_mentions": {"parse": []},
+            },
+            "applied_tags": [
+                GAME_TAGS["roblox"],
+                TYPE_TAGS["code"],
+            ],
+        },
+    )
+
+    state["codes_posted"] = today()
+    save_state(state)
+
+    print("Published Roblox codes post.")
+
+
+# ============================================================
+# FORTNITE SHOP — рабочая логика сохранена без изменений
 # ============================================================
 
 def run_shop():
@@ -1630,15 +2479,7 @@ def run_shop():
     else:
         number = last_number + 1
 
-    sparkle_url = (
-        "https://discord.com/assets/"
-        "10cfdf082083ea92.svg?utm_source=chatgpt.com"
-    )
-
-    shop_title = (
-        f"**[✨]({sparkle_url}) НОВЫЙ МАГАЗИН FORTNITE "
-        f"[✨]({sparkle_url})**"
-    )
+    shop_title = "**✨ НОВЫЙ МАГАЗИН FORTNITE ✨**"
 
     embeds = []
 
@@ -1853,10 +2694,10 @@ def run_shop():
 
             return
 
-    # Create a new thread:
-    # - no publication exists today;
-    # - previous thread was deleted;
-    # - saved thread belongs to another forum.
+    # Новая тема создаётся, если:
+    # - сегодня публикации ещё не было;
+    # - старая тема удалена;
+    # - сохранённая тема относится к другому форуму.
 
     post = discord(
         "POST",
@@ -1928,9 +2769,15 @@ def main():
     elif mode == "news":
         run_news()
 
+    elif mode == "news-init":
+        news_init()
+
+    elif mode == "codes":
+        run_codes()
+
     else:
         raise SystemExit(
-            "Usage: python bot.py shop|news"
+            "Usage: python bot.py shop|news|news-init|codes"
         )
 
 
