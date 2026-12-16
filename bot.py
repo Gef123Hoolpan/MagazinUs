@@ -3968,74 +3968,121 @@ def shop_number_from_embeds(message):
     return None
 
 
+def get_guild_id():
+    """
+    ID гильдии берём у самого канала форума: он всегда отвечает
+    с полем guild_id. Кэшируем на один вызов функции.
+    """
+    data = discord(
+        "GET",
+        f"/channels/{FORUM_ID}",
+    )
+
+    guild_id = str((data or {}).get("guild_id", ""))
+
+    if not guild_id:
+        raise RuntimeError("Не удалось определить guild_id форума.")
+
+    return guild_id
+
+
+def shop_thread_info(thread, bot_id):
+    """
+    Из треда достаём первое сообщение бота и вычитываем номер
+    публикации и дату магазина. Возвращает (thread_id, number,
+    shop_date) или None, если это не тред магазина бота.
+    """
+    if str(thread.get("owner_id", "")) != bot_id:
+        return None
+
+    if thread.get("name", "") != "🛒 МАГАЗИН FORTNITE":
+        return None
+
+    thread_id = str(thread.get("id", ""))
+
+    if not thread_id:
+        return None
+
+    try:
+        messages = discord(
+            "GET",
+            f"/channels/{thread_id}/messages?limit=3",
+        )
+
+    except Exception:
+        return None
+
+    for message in messages or []:
+        if message.get("author", {}).get("id") != bot_id:
+            continue
+
+        number = shop_number_from_embeds(message)
+
+        if number is None:
+            continue
+
+        description = ""
+
+        for embed in message.get("embeds", []):
+            if embed.get("title") == "🛒 МАГАЗИН FORTNITE":
+                description = embed.get("description", "") or ""
+                break
+
+        date_match = re.search(
+            r"Дата магазина: \*\*(\d{4}-\d{2}-\d{2})\*\*",
+            description,
+        )
+        shop_date = date_match.group(1) if date_match else None
+
+        return (thread_id, number, shop_date)
+
+    return None
+
+
 def find_shop_thread(bot_id):
     """
-    Fallback-поиск треда магазина среди активных тредов форума.
-    Ищет треды бота с именем «🛒 МАГАЗИН FORTNITE» и читает их
-    первое сообщение. Возвращает (thread_id, number, shop_date)
-    самого свежего найденного или (None, 0, None).
+    Fallback-поиск треда магазина. Эндпоинт
+    /channels/{id}/threads/active Discord удалил - активные
+    треды берём через /guilds/{guild_id}/threads/active,
+    а архивированные добираем через /threads/archived/public
+    самого форума. Возвращает (thread_id, number, shop_date)
+    с наибольшим номером публикации или (None, 0, None).
     """
+    candidates = []
+
+    try:
+        guild_id = get_guild_id()
+
+        data = discord(
+            "GET",
+            f"/guilds/{guild_id}/threads/active",
+        )
+
+        candidates.extend((data or {}).get("threads") or [])
+
+    except Exception as error:
+        print("Не удалось получить активные треды гильдии:", error)
+
     try:
         data = discord(
             "GET",
-            f"/channels/{FORUM_ID}/threads/active",
+            f"/channels/{FORUM_ID}/threads/archived/public",
         )
 
+        candidates.extend((data or {}).get("threads") or [])
+
     except Exception as error:
-        print("Не удалось получить список тредов форума:", error)
-        return None, 0, None
+        print("Не удалось получить архивные треды форума:", error)
 
     best = None
     highest_number = 0
 
-    for thread in data.get("threads") or []:
-        if str(thread.get("owner_id", "")) != bot_id:
-            continue
+    for thread in candidates:
+        info = shop_thread_info(thread, bot_id)
 
-        if thread.get("name", "") != "🛒 МАГАЗИН FORTNITE":
-            continue
-
-        thread_id = str(thread.get("id", ""))
-
-        if not thread_id:
-            continue
-
-        try:
-            messages = discord(
-                "GET",
-                f"/channels/{thread_id}/messages?limit=3",
-            )
-
-        except Exception:
-            continue
-
-        for message in messages or []:
-            if message.get("author", {}).get("id") != bot_id:
-                continue
-
-            number = shop_number_from_embeds(message)
-
-            if number is None:
-                continue
-
-            description = ""
-
-            for embed in message.get("embeds", []):
-                if embed.get("title") == "🛒 МАГАЗИН FORTNITE":
-                    description = embed.get("description", "") or ""
-                    break
-
-            date_match = re.search(
-                r"Дата магазина: \*\*(\d{4}-\d{2}-\d{2})\*\*",
-                description,
-            )
-            shop_date = date_match.group(1) if date_match else None
-
-            if number > highest_number:
-                highest_number = number
-                best = (thread_id, number, shop_date)
-
-            break
+        if info and info[1] > highest_number:
+            highest_number = info[1]
+            best = info
 
     if best:
         print(
