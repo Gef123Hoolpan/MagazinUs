@@ -136,7 +136,8 @@
     "d8ab71f98271e88cdf9187465d3d054084fb25a069ef512b0e1715896ad38190",
     "48a652a6d77a276affc5fdbfb02ff5fc9637416a077b04a26e1e9e8b7680d9c8",
     "4297d429c287dd1780afe9d288568c5c931cea49fa058900620616b260a355e4",
-    "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1"
+    "45a58019102c5af8312eb27b344f68eaae183f230a63d4e05947124e82fdb1a1",
+    "01c21ee9fbc1ec5a81f8edcbe1efc97c21d3776e63c56e94ac0a6c9ce0eb3a72"
   ],
   "translation_failures": {
     "91796f60d2429aefb7b990e4ba9188ef5e6c8b1c24aace3974f6281d4637af62": {
@@ -460,6 +461,10 @@
     [
       "war_thunder",
       "monthly decals for december"
+    ],
+    [
+      "war_thunder",
+      "vehicles decals and decorations await you in the new year s action movie event"
     ]
   ],
   "posted_codes": {},
@@ -591,6 +596,16 @@
       "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137128708",
       "title_orig": "Monthly Decals for December!",
       "description_orig": "Hello all! We’re back with the last selection of decals for 2026. We did have a look around for Christmas-y emblems, there were several for some nations but others had almost no documented examples, but we thought we had to include one at least! With submarines joining us very shortly we thought it time to include our first sub decal well, lots more to come there!",
+      "title_ru_done": false,
+      "attempts": 0
+    },
+    "01c21ee9fbc1ec5a81f8edcbe1efc97c21d3776e63c56e94ac0a6c9ce0eb3a72": {
+      "thread_id": "1582761615294726257",
+      "date": "2026-12-16",
+      "kind": "news",
+      "url": "https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1852363463724759",
+      "title_orig": "Vehicles, Decals and Decorations Await You in the New Year’s Action Movie Event!",
+      "description_orig": "Beneath the night sky, a brilliant blossom of an explosion unfolds. Stunt performers go flying, executing rehearsed somersaults in mid-air, while the camera operator captures the stunt from the perfect angle. “Cut! ... That’s a wrap!” War Thunder is packed with explosions and spectacular action. Step into the director’s chair for your own blockbuster with the rewards from our New Year’s event! Along with a player frame, decorations, and decals, you can look forward to four vehicles, including...",
       "title_ru_done": false,
       "attempts": 0
     }
